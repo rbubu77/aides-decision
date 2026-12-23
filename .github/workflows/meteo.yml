@@ -1,0 +1,36 @@
+name: meteo
+# Récupère METAR et TAF (NOAA) et les publie dans la branche "meteo", lue par l'app.
+on:
+  schedule:
+    - cron: "4,19,34,49 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: meteo
+jobs:
+  meteo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      IDS: OAKB,OIFM,OIIE,OIMM,OMDB,OMDW,OPIS,OPKC,SAAR,SACO,SAEZ,SAME,SARE,SBPV,SCEL,SCFA,SCIE,SEGU,SKBO,SKBQ,SKCG,SKCL,SKRG,SLVR,SPCL,SPHI,SPJC,SPQT,SPRU,SPSO,SVMI,TNCA,TNCC,UAAA,UACC,UAKK,UATT,UBBB,UCFM,UDYZ,UTAA,UTAK,UTAV,UTDD,UZSS,UZTT,VAAH,VABB,VIAR,VIDP,ZBHH,ZBYN,ZLDH,ZLLL,ZLXN,ZLXY,ZUCK,ZUTF,ZUUU,ZWSH,ZWWW
+      API: https://aviationweather.gov/api/site
+    steps:
+      - name: Télécharger et assembler
+        run: |
+          get() { curl -fsS --retry 3 --max-time 40 -A "aides-decision-meteo" "$API/$1?ids=$IDS&format=json" -o "$1.json"; }
+          get metar
+          get taf
+          jq -cn --slurpfile m metar.json --slurpfile f taf.json '{
+            t: (now|floor),
+            metar: ($m[0] | sort_by(.obsTime) | map({key: .icaoId, value: {t: .obsTime, raw: .rawOb}}) | from_entries),
+            taf: ($f[0] | sort_by(.validTimeFrom) | map({key: .icaoId, value: {to: .validTimeTo, raw: .rawTAF}}) | from_entries)
+          }' > meteo.json
+          jq -e '(.metar | length) > 0' meteo.json
+      - name: Publier
+        run: |
+          mkdir out && mv meteo.json out/ && cd out
+          git init -q -b meteo
+          git config user.name "meteo" && git config user.email "meteo@users.noreply.github.com"
+          git add meteo.json && git commit -qm "METAR/TAF"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" meteo
