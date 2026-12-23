@@ -240,7 +240,7 @@ $('gps').onclick=()=>{$('psd').showModal();psShow()};$('psc').onclick=()=>$('psd
 $('psp').onclick=async()=>{try{slPaste(await navigator.clipboard.readText())}catch{slSt='Collage refusé : collez le texte dans le cadre.';psShow();$('psx').focus()}};
 $('psx').oninput=()=>{const v=$('psx').value.trim();if(v.endsWith('}'))slPaste(v)};
 const P=()=>manMode?sim:sim||fix;let manMode=false,manDrag=false;
-function upd(){if(follow)center();stat();live();draw()}
+function upd(){if(follow)center();live();stat();draw()}
 function stat(){
   const g=$('gps'),p=P();let c='',s='';
   if(sim||manMode){s=manMode?'MANUEL':'SIMULATION';c='warn'}
@@ -253,10 +253,10 @@ function stat(){
   $('acc').textContent=p&&Number.isFinite(p.acc)?(p.acc>=1852?(p.acc/1852).toFixed(1)+' NM':Math.round(p.acc)+' m'):'–';
   $('pos').textContent=p?dm(p.la,'N','S')+' '+dm(p.lo,'E','W'):'';
   $('off').textContent=p&&cur&&!hits(cur,p.lo,p.la).length?'Position hors carte':'';
-  const b=$('banner'),w=cur?.warn?.[type],t=[manMode?'POSITION MANUELLE · touchez la carte ou faites glisser l’avion':sim&&'POSITION SIMULÉE',w].filter(Boolean).join(' — ');
+  const b=$('banner'),w=cur?.warn?.[type],t=[manMode?'POSITION MANUELLE · '+(cur&&tj?.maps?.[cur.id]?'glissez un doigt sur la carte (deux doigts pour la déplacer)':tj?'pas de trajets de panne pour cette carte':'trajets.json non importé : accueil, puis « Importer un fichier »'):sim&&'POSITION SIMULÉE',w].filter(Boolean).join(' — ');
   b.hidden=!t;b.textContent=t;boxes();
 }
-setInterval(()=>{if(!$('view').hidden){pick();stat();live();if(pan)panShow();psShow();draw()}},1000);
+setInterval(()=>{if(!$('view').hidden){pick();live();stat();if(pan)panShow();psShow();draw()}},1000);
 
 /* ---------- dessin ---------- */
 const cv=$('cv'),cx=cv.getContext('2d');let W=0,H=0,R=1,raf=0;
@@ -409,7 +409,10 @@ function manSet(pt){const X=(pt.x-V.x)/V.s,Y=(pt.y-V.y)/V.s,f=cur.frames.find(f=
   // route : celle du tronçon le plus proche, ou de l'étape suivie si le tracé est figé
   const T=tj?.maps?.[cur.id];if(T){let b=null;const L=pan?.op&&!pan.live?pan.op.filter(o=>o.on).flatMap(o=>o.legs.map(g=>[g.a,g.b])):T.sec.map(q=>[T.nodes[q[0]],T.nodes[q[1]]]);for(const [a,c] of L){const s=onSeg([lo,la],a,c);if(!b||s.x<b.x)b=s}if(b)trk=b.brg}
   sim={la,lo,trk,gs:null,alt:null,acc:null,man:true};upd()}
-function setMan(v){manMode=v;$('ptr').setAttribute('aria-pressed',v);sim=null;if(v){setFollow(false);if(fix&&hits(cur,fix.lo,fix.la).length)sim={la:fix.la,lo:fix.lo,trk:fix.trk,gs:null,alt:null,acc:null,man:true}}else{pan=null;panShow();pick()}upd()}
+function setMan(v){manMode=v;$('ptr').setAttribute('aria-pressed',v);sim=null;if(v){setFollow(false);const T=tj?.maps?.[cur.id];
+    // départ au milieu du premier tronçon, route O2 affichée d'emblée
+    if(T){const [a,b]=T.sec[0].map(n=>T.nodes[n]);sim={lo:(a[0]+b[0])/2,la:(a[1]+b[1])/2,trk:onSeg(a,a,b).brg,gs:null,alt:null,acc:null,man:true};pan=null;stat();panne('O2')}
+    else if(fix&&hits(cur,fix.lo,fix.la).length)sim={la:fix.la,lo:fix.lo,trk:fix.trk,gs:null,alt:null,acc:null,man:true}}else{pan=null;panShow();pick()}upd()}
 $('ptr').onclick=()=>setMan(!manMode);
 
 /* ---------- météo : relais GitHub, dernier relevé conservé hors ligne ---------- */
@@ -478,7 +481,7 @@ const dc2=(q,p)=>Math.hypot(q[0]*V.s+V.x-p.x,q[1]*V.s+V.y-p.y);
 /* ---------- gestes ---------- */
 const pts=new Map();let tap=0,tx=0,ty=0,moved=0,dn={x:0,y:0};
 const xy=e=>{const r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}};
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,xy(e));if(pts.size===1){moved=0;dn=xy(e);manDrag=false;if(manMode&&sim)for(const h of hits(cur,sim.lo,sim.la))if(Math.hypot(h.p[0]*V.s+V.x-dn.x,h.p[1]*V.s+V.y-dn.y)<40)manDrag=true}else{moved=99;manDrag=false}});
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,xy(e));if(pts.size===1){moved=0;dn=xy(e);manDrag=manMode}else{moved=99;manDrag=false}});
 cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)||!cur)return;const o=[...pts.values()],n=xy(e),a=pts.get(e.pointerId);
   if(o.length===1){const dx=n.x-a.x,dy=n.y-a.y;moved=Math.max(moved,Math.hypot(n.x-dn.x,n.y-dn.y));if(moved>12&&manDrag)manSet(n);else if(moved>12){V.x+=dx;V.y+=dy;clamp();setFollow(false);draw()}pts.set(e.pointerId,n)}
   else if(o.length===2){moved=99;const b=o[0]===a?o[1]:o[0],d0=Math.hypot(a.x-b.x,a.y-b.y),d1=Math.hypot(n.x-b.x,n.y-b.y),m0={x:(a.x+b.x)/2,y:(a.y+b.y)/2},m1={x:(n.x+b.x)/2,y:(n.y+b.y)/2};
