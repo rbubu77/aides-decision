@@ -54,6 +54,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;max-width:min(560px,92vw);max-height:86vh;overflow:auto;padding:20px}
 dialog::backdrop{background:#000a}
 dialog h2{font-size:21px;margin:0 0 8px}dialog h3{font-size:17px;margin:20px 0 6px}dialog p{margin:0 0 10px;font-size:16px}
+.raw{font:16px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}h3 small{font-weight:400;color:var(--dim);font-size:14px}h3 small.bad{color:var(--bad)}#wxl button{padding:8px 11px}
 .f{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
 .f label{flex:1 1 130px;font-size:14px;color:var(--dim)}.f input{display:block;width:100%;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink);font-size:17px;-webkit-user-select:text;user-select:text}
 </style>
@@ -83,7 +84,8 @@ dialog h2{font-size:21px;margin:0 0 8px}dialog h3{font-size:17px;margin:20px 0 6
     <div class="seg" id="sens" role="group" aria-label="Sens"></div>
     <div class="seg" id="vues" role="group" aria-label="Vue"></div>
     <div class="sp"></div>
-    <button id="fit">Page entière</button>
+    <button id="wx">Météo</button>
+    <button id="fit">Page</button>
     <button id="follow" aria-pressed="false">Suivre</button>
     <button id="night" aria-pressed="false">Nuit</button>
     <button id="ctl" aria-pressed="false">Calage</button>
@@ -103,6 +105,16 @@ dialog h2{font-size:21px;margin:0 0 8px}dialog h3{font-size:17px;margin:20px 0 6
   <div class="f"><label>Latitude (° déc., S négatif)<input id="sla" inputmode="text" placeholder="-22.44"></label><label>Longitude (° déc., W négatif)<input id="slo" inputmode="text" placeholder="-68.90"></label><label>Route vraie (°)<input id="str" inputmode="numeric" value="0"></label></div>
   <p id="err" role="alert"></p>
   <div class="f"><button id="simgo">Simuler</button><button id="simoff">Revenir au GPS</button><button id="close">Fermer</button></div>
+</dialog>
+
+<dialog id="wxd">
+  <div class="f" id="wxl"></div>
+  <h2 id="wxt" style="margin-top:16px"></h2>
+  <p id="wxn" class="warn"></p>
+  <h3>METAR <small id="wma"></small></h3><p class="raw" id="wm"></p>
+  <h3>TAF <small id="wta"></small></h3><p class="raw" id="wf"></p>
+  <p id="wxs" style="font-size:14px;color:var(--dim)"></p>
+  <button id="wxc">Fermer</button>
 </dialog>
 
 <script>
@@ -224,6 +236,33 @@ function clip(f){const r=f.rect;cx.beginPath();cx.rect(r[0]*V.s+V.x,r[1]*V.s+V.y
 // silhouette dont le centre (0,0) est la position GPS
 function plane(){const q=[[0,-22],[3,-17],[3,-6],[21,6],[21,10],[3,5],[2.5,14],[8,19],[8,22],[0,20]];cx.beginPath();q.forEach((a,i)=>i?cx.lineTo(...a):cx.moveTo(...a));for(let i=q.length-2;i>0;i--)cx.lineTo(-q[i][0],q[i][1]);cx.closePath()}
 
+/* ---------- météo : relais GitHub, dernier relevé conservé hors ligne ---------- */
+const WXU='https://raw.githubusercontent.com/rbubu77/aides-decision/meteo/meteo.json';
+const TER={Bogota:'SKBO SKRG SKCL SKBQ SKCG TNCC TNCA SVMI',Lima:'SPJC SPSO SPRU SPHI SPCL SPQT SEGU SBPV',Santiago:'SCEL SCFA SCIE SAME SACO SAAR SARE SAEZ SLVR',
+Afghanistan:'UTAA UTAV UTDD UBBB UTAK OIMM OAKB OPIS VIAR VIDP OPKC VAAH VABB',Chine:'UAAA UCFM UACC UAKK UATT ZWWW ZLDH ZLXN ZLLL ZLXY ZUTF ZUCK ZBYN ZBHH',
+Y1:'UAAA UCFM UZTT UACC UAKK ZWSH ZWWW ZLDH ZLXN ZLLL ZLXY ZUTF ZUUU ZUCK ZBYN ZBHH',Iran:'UDYZ UBBB UTAK UTAA OIMM OIIE OIFM OMDB OMDW OPKC',P500:'UTAA UTAV UTAK UZSS UZTT UTDD OAKB OIMM OPIS OPKC VAAH VABB VIAR VIDP'};
+let wx=null,wxAsk=0,wxSt='',wxCode='';try{wx=JSON.parse(LS.get('wx'))}catch{}
+const utc=t=>{const d=new Date(t*1000),z=n=>String(n).padStart(2,'0');return z(d.getUTCDate())+' à '+z(d.getUTCHours())+z(d.getUTCMinutes())+'Z'};
+const ago=t=>{const m=Math.max(0,Math.round(Date.now()/60000-t/60));return m<60?m+' min':m<2880?Math.floor(m/60)+' h '+String(m%60).padStart(2,'0'):Math.round(m/1440)+' j'};
+async function wxLoad(){if(Date.now()-wxAsk<60000)return;wxAsk=Date.now();wxSt='Actualisation…';wxShow();
+  try{const c=new AbortController(),k=setTimeout(()=>c.abort(),20000),r=await fetch(WXU,{signal:c.signal});if(!r.ok){clearTimeout(k);throw Error(r.status===404?'le relais météo n’est pas encore activé':'erreur '+r.status)}
+    const j=await r.json();clearTimeout(k);if(!j||!j.t||!j.metar||!j.taf)throw Error('réponse inattendue');if(!wx||j.t>=wx.t){wx=j;LS.set('wx',JSON.stringify(j))}wxSt=''}
+  catch(e){wxAsk=0;wxSt='Pas de mise à jour ('+(e.name==='AbortError'?'délai dépassé':e instanceof TypeError?'pas de réseau':e.message)+').'}
+  wxShow()}
+function wxShow(){if(!$('wxd').open)return;const m=wx?.metar?.[wxCode],f=wx?.taf?.[wxCode];
+  $('wxl').replaceChildren(...TER[cur.region].split(' ').map(c=>btn(c,c===wxCode,()=>{wxCode=c;wxShow()})));
+  $('wxt').textContent=wxCode;
+  $('wxn').textContent=wxCode==='ZBHH'&&cur.notes.some(n=>n.startsWith('ZBHH'))?'Relevé de Shengle : le symbole de la carte est à l’ancien site (Baita).':/^ZU(TF|UU)$/.test(wxCode)&&cur.notes.some(n=>n.includes('ZUTF'))?'La carte étiquette ZUTF mais dessine le symbole à Shuangliu (ZUUU).':'';
+  $('wm').textContent=m?m.raw:wx?'Aucun METAR disponible.':'–';$('wma').textContent=m?'il y a '+ago(m.t):'';$('wma').className=m&&Date.now()/1000-m.t>5400?'bad':'';
+  $('wf').textContent=f?f.raw.replace(/\s+(?=(?:BECMG|TEMPO|FM\d{6}|PROB\d\d)\b)/g,'\n').replace(/(PROB\d\d)\n(TEMPO)/g,'$1 $2'):wx?'Aucun TAF disponible.':'–';
+  const x=f&&Date.now()/1000>f.to;$('wta').textContent=f?(x?'expiré depuis le ':'valable jusqu’au ')+utc(f.to):'';$('wta').className=x?'bad':'';
+  $('wxs').textContent=(wx?'Source NOAA, récupéré il y a '+ago(wx.t)+'. ':'')+wxSt}
+function wxOpen(c){wxCode=c||TER[cur.region].split(' ')[0];if(!$('wxd').open)$('wxd').showModal();wxShow();wxLoad()}
+$('wx').onclick=()=>wxOpen();$('wxc').onclick=()=>$('wxd').close();
+// terrain touché : symbole le plus proche du doigt
+function aptAt(p){let b=null,d=30;for(const f of cur.frames)for(const [n,lo,la] of f.apt){const q=toPx(f,lo,la);if(!inside(f,q))continue;const e=dc2(q,p);if(e<d){d=e;b=n}}return b&&(b==='ZUUU'?'ZUTF':b.slice(0,4))}
+const dc2=(q,p)=>Math.hypot(q[0]*V.s+V.x-p.x,q[1]*V.s+V.y-p.y);
+
 /* ---------- gestes ---------- */
 const pts=new Map();let tap=0,tx=0,ty=0,moved=0;
 const xy=e=>{const r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}};
@@ -233,7 +272,7 @@ cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)||!cur)return;cons
   else if(o.length===2){moved=99;const b=o[0]===a?o[1]:o[0],d0=Math.hypot(a.x-b.x,a.y-b.y),d1=Math.hypot(n.x-b.x,n.y-b.y),m0={x:(a.x+b.x)/2,y:(a.y+b.y)/2},m1={x:(n.x+b.x)/2,y:(n.y+b.y)/2};
     pts.set(e.pointerId,n);if(!follow){V.x+=m1.x-m0.x;V.y+=m1.y-m0.y}zoomAt(d1/Math.max(d0,1),follow?W/2:m1.x,follow?H/2:m1.y);if(follow)center()}});
 const up=e=>{if(!pts.delete(e.pointerId)||e.type!=='pointerup'||pts.size||moved>8)return;const p=xy(e),t=Date.now();
-  if(t-tap<320&&Math.hypot(p.x-tx,p.y-ty)<40){zoomAt(V.s>fitS()*3.9?.001:2,p.x,p.y);if(follow)center();tap=0}else{tap=t;tx=p.x;ty=p.y}};
+  if(t-tap<320&&Math.hypot(p.x-tx,p.y-ty)<40){zoomAt(V.s>fitS()*3.9?.001:2,p.x,p.y);if(follow)center();tap=0}else{tap=t;tx=p.x;ty=p.y;const m=cur;setTimeout(()=>{if(tap===t&&cur&&cur===m&&!pts.size){const c=aptAt(p);if(c)wxOpen(c)}},340)}};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('wheel',e=>{e.preventDefault();if(cur){const p=xy(e);zoomAt(Math.exp(-e.deltaY*.002),p.x,p.y);if(follow)center()}},{passive:false});
 for(const n of ['gesturestart','gesturechange'])document.addEventListener(n,e=>e.preventDefault());
