@@ -39,11 +39,14 @@ footer button{color:var(--ink);font-size:15px;margin-top:8px}
 #view{height:100%;display:flex;flex-direction:column}
 .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--bg);padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left))}
 .top{padding-top:max(8px,env(safe-area-inset-top))}
+#bx{display:flex;gap:10px;padding:6px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left))}
+#bx>div{flex:1;background:var(--panel);border:2px solid var(--line);border-radius:10px;padding:4px 12px;line-height:1.35;height:66px;overflow:auto}@media(max-width:1000px){#bx>div{height:116px}}#bx>div:empty{display:none}
+#bx p{margin:0;display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline}#bx b{font-size:18px}#bx span{color:var(--dim);font-size:14px}#bx i{font-style:normal;font-weight:700;font-size:15px}
 .bot{padding-bottom:max(8px,env(safe-area-inset-bottom));gap:4px 22px;font-size:16px;font-variant-numeric:tabular-nums;min-height:44px}
 #title{font-weight:600;margin:0 6px;white-space:nowrap}
 #title small{color:var(--dim);font-weight:400;font-size:14px;margin-left:6px}
 .seg{display:flex}.seg button{border-radius:0;margin-left:-1px;padding:8px 13px}.seg button:first-child{border-radius:8px 0 0 8px;margin:0}.seg button:last-child{border-radius:0 8px 8px 0}
-.sp{flex:1}
+.sp{flex:1}.top{gap:6px}.top>button{padding:8px 11px}.top .seg button{padding:8px 10px}
 #stage{flex:1;position:relative;background:#0c0e10;overflow:hidden}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #banner{background:var(--warn);color:#1b1300;padding:6px 14px;font-weight:600;font-size:15px;text-align:center}
@@ -95,9 +98,11 @@ dialog h2{font-size:21px;margin:0 0 8px}dialog h3{font-size:17px;margin:20px 0 6
     <button id="fit">Page</button>
     <button id="follow" aria-pressed="false">Suivre</button>
     <button id="night" aria-pressed="false">Nuit</button>
+    <button id="ptr" aria-pressed="false">Pointer</button>
     <button id="ctl" aria-pressed="false">Calage</button>
   </div>
   <div id="banner" hidden></div>
+  <div id="bx" hidden><div id="bt"></div><div id="ba"></div></div>
   <div id="stage"><canvas id="cv" aria-label="Carte"></canvas><div id="load">Chargement…</div>
     <div id="pn" hidden><button id="po">Route O2</button><button id="p1">Route N-1</button></div>
     <div id="pp" role="region" aria-label="Cheminements" hidden><div id="ph"></div><div id="pl"></div><div id="pw"></div><div class="f"><button id="pr">PANNE : figer</button><button id="px">Fin</button></div></div></div>
@@ -234,11 +239,11 @@ function psShow(){if(!$('psd').open)return;$('psg').replaceChildren(...[['auto',
 $('gps').onclick=()=>{$('psd').showModal();psShow()};$('psc').onclick=()=>$('psd').close();$('pst').onclick=()=>slGo(true);
 $('psp').onclick=async()=>{try{slPaste(await navigator.clipboard.readText())}catch{slSt='Collage refusé : collez le texte dans le cadre.';psShow();$('psx').focus()}};
 $('psx').oninput=()=>{const v=$('psx').value.trim();if(v.endsWith('}'))slPaste(v)};
-const P=()=>sim||fix;
+const P=()=>manMode?sim:sim||fix;let manMode=false,manDrag=false;
 function upd(){if(follow)center();stat();live();draw()}
 function stat(){
   const g=$('gps'),p=P();let c='',s='';
-  if(sim){s='SIMULATION';c='warn'}
+  if(sim||manMode){s=manMode?'MANUEL':'SIMULATION';c='warn'}
   else if(!fix){s=src==='sl'?'Starlink : pas de position':gpsErr||'Recherche GPS…';c=gpsErr||src==='sl'?'bad':'warn'}
   else{const a=age(),n=fix.src==='sl'?'Starlink':'GPS',l=lim();s=n+(a<10?'':a<l?' · '+Math.round(a)+' s':' périmé · '+agoS(fix));c=a<l/3?(fix.acc>1852?'warn':'ok'):a<l?'warn':'bad'}
   g.textContent=s;g.className=c;
@@ -248,8 +253,8 @@ function stat(){
   $('acc').textContent=p&&Number.isFinite(p.acc)?(p.acc>=1852?(p.acc/1852).toFixed(1)+' NM':Math.round(p.acc)+' m'):'–';
   $('pos').textContent=p?dm(p.la,'N','S')+' '+dm(p.lo,'E','W'):'';
   $('off').textContent=p&&cur&&!hits(cur,p.lo,p.la).length?'Position hors carte':'';
-  const b=$('banner'),w=cur?.warn?.[type],t=[sim&&'POSITION SIMULÉE',w].filter(Boolean).join(' — ');
-  b.hidden=!t;b.textContent=t;
+  const b=$('banner'),w=cur?.warn?.[type],t=[manMode?'POSITION MANUELLE · touchez la carte ou faites glisser l’avion':sim&&'POSITION SIMULÉE',w].filter(Boolean).join(' — ');
+  b.hidden=!t;b.textContent=t;boxes();
 }
 setInterval(()=>{if(!$('view').hidden){pick();stat();live();if(pan)panShow();psShow();draw()}},1000);
 
@@ -332,9 +337,9 @@ function solve(k){
   let dp='';for(const n of T.dp[k])if(n===s.f||n===s.t){const x=NM(me,T.nodes[n]);dp=(n===s.t?'Avant ':'Après ')+n.trim()+' ('+Math.round(x)+' NM)';if(x<5)w.push('Point de décision à moins de 5 NM : vérifiez le côté.')}
   return {k,s,op:L,w,dp,da:s.da,at:Date.now(),me,map:cur.id}}
 const key=o=>o.apt+(o.back?'<':'>');
-function panne(k){const r=solve(k);pan={...r,live:true,sel:pan?.k===k?pan.sel||{}:{}};if(pan.op)for(const o of pan.op)if(key(o) in pan.sel)o.on=pan.sel[key(o)];panShow();draw()}
+function panne(k){const r=solve(k);pan={...r,live:true,sel:pan?.k===k?pan.sel||{}:{}};if(pan.op)for(const o of pan.op)if(key(o) in pan.sel)o.on=pan.sel[key(o)];panShow();stat();draw()}
 // temps réel : recalcul à chaque position ; un demi-tour fige le dernier tracé, une perte de position le conserve
-function live(){if(!pan?.live)return;const r=solve(pan.k);
+function live(){if(!pan?.live)return;const r=solve(pan.k);if(manMode){if(r.op)for(const o of r.op)if(key(o) in pan.sel)o.on=pan.sel[key(o)];pan={...r,live:true,sel:pan.sel};return panShow()}
   if(r.op&&!(pan.op&&r.da>75)){for(const o of r.op)if(key(o) in pan.sel)o.on=pan.sel[key(o)];pan={...r,live:true,sel:pan.sel}}
   else if(!pan.op)pan={...r,live:true,sel:pan.sel};
   else if(r.code==='pos')pan.note=r.err+' Dernier tracé conservé.';
@@ -375,7 +380,37 @@ function panDraw(S){if(!pan?.op||pan.map!==cur.id)return;const f=cur.frames[0],q
       if(pan.k==='O2'&&g.h>0&&L>44){cx.font='700 15px -apple-system,system-ui,sans-serif';const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2,w=36;cx.fillStyle='#0070c0';cx.strokeStyle='#fff';cx.lineWidth=2;cx.beginPath();cx.rect(x-w/2,y-11,w,22);cx.fill();cx.stroke();cx.fillStyle='#fff';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(g.h,x,y+1);cx.textAlign='start'}});
     const e=pt[pt.length-1];cx.beginPath();cx.arc(e[0],e[1],15,0,7);cx.strokeStyle='#fff';cx.lineWidth=8;cx.stroke();cx.strokeStyle=o.c;cx.lineWidth=5;cx.stroke()}
   if(!pan.live){const m=q(pan.me);cx.beginPath();cx.arc(m[0],m[1],6,0,7);cx.fillStyle='#000';cx.strokeStyle='#fff';cx.lineWidth=2.5;cx.fill();cx.stroke()}cx.restore()}
-$('po').onclick=()=>panne('O2');$('p1').onclick=()=>panne('N1');$('pr').onclick=()=>{if(pan.live&&pan.op){pan.live=false;pan.at=Date.now();panShow();draw()}else panne(pan.k)};$('px').onclick=()=>{pan=null;panShow();draw()};
+$('po').onclick=()=>panne('O2');$('p1').onclick=()=>panne('N1');$('pr').onclick=()=>{if(pan.live&&pan.op){pan.live=false;pan.at=Date.now();panShow();stat();draw()}else panne(pan.k)};$('px').onclick=()=>{pan=null;panShow();stat();draw()};
+
+/* ---------- encadrés : sens du virage et altitude de sécurité ---------- */
+const HB={ouest:285,'sud-est':135},el=(t,x,c)=>{const e=document.createElement(t);e.textContent=x;if(c)e.style.color=c;return e};
+// côté hachuré comparé à la route du tronçon : on tourne de l'autre côté
+function uturn(s){const h=HB[s.o.hatch];return h===undefined?'↶↷ Demi-tour au choix':((h-s.brg+540)%360)-180>0?'↶ Demi-tour à gauche':'↷ Demi-tour à droite'}
+function turnLine(k,r){const c=k==='O2'?'#6db8ff':'#ff8a80',p=document.createElement('p');p.append(el('i',k==='O2'?'O2':'N-1',c));
+  if(!r.op){p.append(el('span',r.err));return p}
+  for(const back of [true,false]){const o=r.op.filter(x=>x.back===back);if(o.length)p.append(el('b',back?uturn(r.s):'↑ Tout droit'),el('span',[...new Set(o.map(x=>x.apt))].slice(0,2).join(', ')))}return p}
+const ft=h=>(h*100).toLocaleString('fr-FR')+' ft';
+function safeAlt(p){const T=tj?.maps?.[cur.id];if(!T)return null;let h=null,tx='';
+  if(pan?.op&&!pan.live){let b=null;for(const o of pan.op)if(o.on){const g=prog(o,p);if(g.x<=5&&(!b||g.x<b.x))b={x:g.x,l:o.legs[g.i]}}if(b&&pan.k==='O2'&&b.l.h>=0){h=b.l.h;tx='vers '+b.l.to.trim()}}
+  else{const s=locate(T,p);if(s.x<=5){const v=T.O2.filter(g=>(g[0]===s.f&&g[1]===s.t)||(g[0]===s.t&&g[1]===s.f)).map(g=>g[2]).filter(x=>x>=0);if(v.length){h=Math.max(...v);tx=s.f.trim()+' – '+s.t.trim()}}}
+  return {h,tx,m:T.mga?.[Math.floor(p.lo)+','+Math.floor(p.la)],has:!!T.mga}}
+let bs='';
+function boxes(){const p=P(),T=cur&&tj?.maps?.[cur.id],ok=!!(T&&p&&(sim||age()<lim())&&hits(cur,p.lo,p.la).length);$('bx').hidden=!ok;if(!ok){bs='';return}
+  const t=document.createElement('div'),a=document.createElement('div');
+  if(pan)t.append(turnLine(pan.k,pan));else t.append(turnLine('O2',solve('O2')),turnLine('N1',solve('N1')));
+  const z=safeAlt(p),q=document.createElement('p'),u=document.createElement('p'),mg=z.m?'MGA '+ft(z.m):z.has?'MGA non imprimée ici':'MGA : réimportez trajets.json';
+  if(z.h!==null){q.append(el('b','MTCA '+(z.h>0?ft(z.h):'≤ 10 000 ft')),el('span',z.tx));u.append(el('i',mg),el('span',z.m?'carré de 1°':''))}
+  else{q.append(el('b',mg),el('span',z.m?'carré de 1°':''));u.append(el('span','Pas de MTCA publiée à cette position'))}
+  a.append(q,u);const n=t.innerHTML+a.innerHTML;if(n!==bs){bs=n;$('bt').replaceChildren(...t.childNodes);$('ba').replaceChildren(...a.childNodes)}}
+
+/* ---------- position au doigt (tests) ---------- */
+const unmerc=m=>{const t=Math.exp(-m*D);let f=Math.PI/2-2*Math.atan(t);for(let i=0;i<6;i++){const x=E*Math.sin(f);f=Math.PI/2-2*Math.atan(t*((1-x)/(1+x))**(E/2))}return f/D};
+function manSet(pt){const X=(pt.x-V.x)/V.s,Y=(pt.y-V.y)/V.s,f=cur.frames.find(f=>inside(f,[X,Y]));if(!f)return;const lo=(X-f.x0)/f.s,m=(f.y0-Y)/f.s,la=f.proj==='geo'?m:unmerc(m);let trk=sim?.trk??null;
+  // route : celle du tronçon le plus proche, ou de l'étape suivie si le tracé est figé
+  const T=tj?.maps?.[cur.id];if(T){let b=null;const L=pan?.op&&!pan.live?pan.op.filter(o=>o.on).flatMap(o=>o.legs.map(g=>[g.a,g.b])):T.sec.map(q=>[T.nodes[q[0]],T.nodes[q[1]]]);for(const [a,c] of L){const s=onSeg([lo,la],a,c);if(!b||s.x<b.x)b=s}if(b)trk=b.brg}
+  sim={la,lo,trk,gs:null,alt:null,acc:null,man:true};upd()}
+function setMan(v){manMode=v;$('ptr').setAttribute('aria-pressed',v);sim=null;if(v){setFollow(false);if(fix&&hits(cur,fix.lo,fix.la).length)sim={la:fix.la,lo:fix.lo,trk:fix.trk,gs:null,alt:null,acc:null,man:true}}else{pan=null;panShow();pick()}upd()}
+$('ptr').onclick=()=>setMan(!manMode);
 
 /* ---------- météo : relais GitHub, dernier relevé conservé hors ligne ---------- */
 const WXU='https://raw.githubusercontent.com/rbubu77/aides-decision/meteo/meteo.json';
@@ -443,13 +478,13 @@ const dc2=(q,p)=>Math.hypot(q[0]*V.s+V.x-p.x,q[1]*V.s+V.y-p.y);
 /* ---------- gestes ---------- */
 const pts=new Map();let tap=0,tx=0,ty=0,moved=0,dn={x:0,y:0};
 const xy=e=>{const r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}};
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,xy(e));if(pts.size===1){moved=0;dn=xy(e)}else moved=99});
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,xy(e));if(pts.size===1){moved=0;dn=xy(e);manDrag=false;if(manMode&&sim)for(const h of hits(cur,sim.lo,sim.la))if(Math.hypot(h.p[0]*V.s+V.x-dn.x,h.p[1]*V.s+V.y-dn.y)<40)manDrag=true}else{moved=99;manDrag=false}});
 cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)||!cur)return;const o=[...pts.values()],n=xy(e),a=pts.get(e.pointerId);
-  if(o.length===1){const dx=n.x-a.x,dy=n.y-a.y;moved=Math.max(moved,Math.hypot(n.x-dn.x,n.y-dn.y));if(moved>12){V.x+=dx;V.y+=dy;clamp();setFollow(false);draw()}pts.set(e.pointerId,n)}
+  if(o.length===1){const dx=n.x-a.x,dy=n.y-a.y;moved=Math.max(moved,Math.hypot(n.x-dn.x,n.y-dn.y));if(moved>12&&manDrag)manSet(n);else if(moved>12){V.x+=dx;V.y+=dy;clamp();setFollow(false);draw()}pts.set(e.pointerId,n)}
   else if(o.length===2){moved=99;const b=o[0]===a?o[1]:o[0],d0=Math.hypot(a.x-b.x,a.y-b.y),d1=Math.hypot(n.x-b.x,n.y-b.y),m0={x:(a.x+b.x)/2,y:(a.y+b.y)/2},m1={x:(n.x+b.x)/2,y:(n.y+b.y)/2};
     pts.set(e.pointerId,n);if(!follow){V.x+=m1.x-m0.x;V.y+=m1.y-m0.y}zoomAt(d1/Math.max(d0,1),follow?W/2:m1.x,follow?H/2:m1.y);if(follow)center()}});
-const up=e=>{if(!pts.delete(e.pointerId)||e.type!=='pointerup'||pts.size||moved>12)return;const p=xy(e),t=Date.now();
-  if(t-tap<320&&Math.hypot(p.x-tx,p.y-ty)<40){zoomAt(V.s>fitS()*3.9?.001:2,p.x,p.y);if(follow)center();tap=0}else{tap=t;tx=p.x;ty=p.y;const m=cur;setTimeout(()=>{if(tap===t&&cur&&cur===m&&!pts.size){const c=aptAt(p);if(c)wxOpen(c)}},340)}};
+const up=e=>{if(!pts.delete(e.pointerId)||e.type!=='pointerup'||pts.size||moved>12)return;const p=xy(e),t=Date.now();if(manMode&&!(t-tap<320))manSet(p);
+  if(t-tap<320&&Math.hypot(p.x-tx,p.y-ty)<40){zoomAt(V.s>fitS()*3.9?.001:2,p.x,p.y);if(follow)center();tap=0}else{tap=t;tx=p.x;ty=p.y;const m=cur;setTimeout(()=>{if(tap===t&&cur&&cur===m&&!pts.size&&!manMode){const c=aptAt(p);if(c)wxOpen(c)}},340)}};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('wheel',e=>{e.preventDefault();if(cur){const p=xy(e);zoomAt(Math.exp(-e.deltaY*.002),p.x,p.y);if(follow)center()}},{passive:false});
 for(const n of ['gesturestart','gesturechange'])document.addEventListener(n,e=>e.preventDefault());
@@ -482,7 +517,7 @@ async function open(m){
   catch(e){if(id===loadId)$('load').textContent='Carte illisible. '+(e.message||'')}
 }
 function setFollow(v){follow=v;$('follow').setAttribute('aria-pressed',v)}
-$('back').onclick=()=>{loadId++;$('view').hidden=true;$('home').hidden=false;bmp?.close?.();bmp=null;cur=null;sim=null;pan=null;setFollow(false);lock?.release?.();home()};
+$('back').onclick=()=>{loadId++;$('view').hidden=true;$('home').hidden=false;bmp?.close?.();bmp=null;cur=null;sim=null;manMode=false;$('ptr').setAttribute('aria-pressed',false);pan=null;setFollow(false);lock?.release?.();home()};
 $('fit').onclick=()=>{setFollow(false);fit();draw()};
 $('follow').onclick=()=>{setFollow(!follow);if(follow){const p=P();if(p&&hits(cur,p.lo,p.la).length&&V.s<fitS()*2)V.s=fitS()*2.5;center()}draw()};
 $('night').onclick=()=>{night=!night;LS.set('night',night?'1':'0');$('night').setAttribute('aria-pressed',night);draw()};$('night').setAttribute('aria-pressed',night);
@@ -492,8 +527,8 @@ $('ctl').onclick=()=>{const f=cur.frames;$('calinfo').textContent='Projection : 
 $('cross').onclick=()=>setCross(!cross);$('close').onclick=()=>$('dlg').close();
 const num=i=>{const v=$(i).value.trim().replace(',','.').replace('−','-');return v===''?NaN:Number(v)};
 $('simgo').onclick=()=>{const la=num('sla'),lo=num('slo'),t=num('str');if(!(Math.abs(la)<=85&&Math.abs(lo)<=180)){$('err').textContent='Latitude ou longitude invalide.';return}
-  sim={la,lo,trk:Number.isFinite(t)?((t%360)+360)%360:null,gs:null,alt:null,acc:null};$('dlg').close();upd()};
-$('simoff').onclick=()=>{sim=null;pick();$('dlg').close();upd()};
+  manMode=false;$('ptr').setAttribute('aria-pressed',false);sim={la,lo,trk:Number.isFinite(t)?((t%360)+360)%360:null,gs:null,alt:null,acc:null};$('dlg').close();upd()};
+$('simoff').onclick=()=>{manMode=false;$('ptr').setAttribute('aria-pressed',false);sim=null;pick();$('dlg').close();upd()};
 $('pick').onclick=$('replace').onclick=()=>$('file').click();
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;$('msg').textContent='';$('pick').textContent=$('replace').textContent='Enregistrement…';
   try{await savePack(await f.arrayBuffer())}catch(x){$('msg').textContent=x.message||'Import impossible.'}
