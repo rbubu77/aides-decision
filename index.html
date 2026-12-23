@@ -67,6 +67,14 @@ dialog h2{font-size:21px;margin:0 0 8px}dialog h3{font-size:17px;margin:20px 0 6
 .raw{font:16px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}h3 small{font-weight:400;color:var(--dim);font-size:14px}h3 small.bad{color:var(--bad)}#wxl button{padding:8px 11px}
 .f{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
 .f label{flex:1 1 130px;font-size:14px;color:var(--dim)}.f input{display:block;width:100%;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink);font-size:17px;-webkit-user-select:text;user-select:text}
+#ij{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:6px 12px;font-size:15px}#ij button{background:var(--sel);color:#111;font-weight:600}#ij .bad{flex-basis:100%}
+@media(max-width:700px){
+.top{flex-wrap:nowrap;overflow-x:auto;gap:6px}.top>*{flex:none}.top .sp{display:none}#title{font-size:15px;margin:0 2px}#title small{display:none}.top>button,.top .seg button{font-size:15px;padding:8px 10px}
+#banner{font-size:13px;padding:4px 10px}#bx{gap:6px;padding:6px 8px}#bx>div{height:84px;padding:4px 8px}#bx b{font-size:15px}#bx span{font-size:12px}#bx i{font-size:13px}#bx p{gap:0 6px}
+#pn{flex-direction:row;right:8px;bottom:8px}#pn button{min-height:48px;min-width:0;font-size:15px;padding:6px 12px}
+#pp{position:static;width:auto;max-height:190px;border-radius:0;border-width:1px 0 0;padding:8px;font-size:13px}#ph b{font-size:15px}#pl{display:flex;gap:6px;overflow-x:auto}#pl button{flex:1 0 46%;font-size:13px;padding:6px 8px;margin-top:6px}#pl button span:last-child{display:none}#pl b{font-size:15px}#pp .f{margin-top:6px}#pw{margin:4px 0}
+.bot{font-size:14px;gap:2px 12px;padding-top:4px}.bot span:nth-of-type(5){display:none}
+}
 </style>
 </head>
 <body>
@@ -102,6 +110,7 @@ dialog h2{font-size:21px;margin:0 0 8px}dialog h3{font-size:17px;margin:20px 0 6
     <button id="ctl" aria-pressed="false">Calage</button>
   </div>
   <div id="banner" hidden></div>
+  <div id="ij" hidden><span>Trajets de panne absents de cet appareil.</span><button id="ijb">Importer trajets.json</button></div>
   <div id="bx" hidden><div id="bt"></div><div id="ba"></div></div>
   <div id="stage"><canvas id="cv" aria-label="Carte"></canvas><div id="load">Chargement…</div>
     <div id="pn" hidden><button id="po">Route O2</button><button id="p1">Route N-1</button></div>
@@ -253,7 +262,7 @@ function stat(){
   $('acc').textContent=p&&Number.isFinite(p.acc)?(p.acc>=1852?(p.acc/1852).toFixed(1)+' NM':Math.round(p.acc)+' m'):'–';
   $('pos').textContent=p?dm(p.la,'N','S')+' '+dm(p.lo,'E','W'):'';
   $('off').textContent=p&&cur&&!hits(cur,p.lo,p.la).length?'Position hors carte':'';
-  const b=$('banner'),w=cur?.warn?.[type],t=[manMode?'POSITION MANUELLE · '+(cur&&tj?.maps?.[cur.id]?'glissez un doigt sur la carte (deux doigts pour la déplacer)':tj?'pas de trajets de panne pour cette carte':'trajets.json non importé : accueil, puis « Importer un fichier »'):sim&&'POSITION SIMULÉE',w].filter(Boolean).join(' — ');
+  const b=$('banner'),w=cur?.warn?.[type],t=[manMode?'POSITION MANUELLE · '+(cur&&tj?.maps?.[cur.id]?'glissez un doigt sur la carte (deux doigts pour la déplacer)':tj?'pas de trajets de panne pour cette carte':'importez trajets.json pour voir la route de panne'):sim&&'POSITION SIMULÉE',w].filter(Boolean).join(' — ');
   b.hidden=!t;b.textContent=t;boxes();
 }
 setInterval(()=>{if(!$('view').hidden){pick();live();stat();if(pan)panShow();psShow();draw()}},1000);
@@ -291,13 +300,14 @@ function paint(){
   const old=!sim&&age()>=lim();
   for(const h of hits(cur,p.lo,p.la)){const [x,y]=S(h.p);cx.save();clip(h.f);
     if(p.acc>0&&!sim){const q=toPx(h.f,p.lo,p.la+p.acc/111320),r=(h.p[1]-q[1])*V.s;if(r>20){cx.beginPath();cx.arc(x,y,r,0,7);cx.fillStyle='rgba(255,61,240,.14)';cx.fill();cx.strokeStyle='#ff3df0';cx.lineWidth=1;cx.stroke()}}
-    cx.translate(x,y);cx.scale(.72,.72);const col=old?'#8b8b8b':'#ff3df0';
+    cx.translate(x,y);cx.scale(.72*KS(),.72*KS());const col=old?'#8b8b8b':'#ff3df0';
     if(Number.isFinite(p.trk)){const a=ahead(p.la,p.lo,p.trk,5),q=toPx(h.f,a[1],a[0]);cx.rotate(Math.atan2(q[0]-h.p[0],h.p[1]-q[1]));plane();}
     else{cx.beginPath();cx.arc(0,0,11,0,7)}
     cx.lineJoin='round';cx.strokeStyle='#000';cx.lineWidth=6;cx.stroke();cx.strokeStyle='#fff';cx.lineWidth=3.5;cx.stroke();cx.fillStyle=col;cx.fill();
     if(old){cx.strokeStyle='#d00';cx.lineWidth=4;cx.beginPath();cx.moveTo(-20,-20);cx.lineTo(20,20);cx.moveTo(20,-20);cx.lineTo(-20,20);cx.stroke()}
     cx.restore()}
 }
+const KS=()=>W<700?.55:1;
 function clip(f){const r=f.rect;cx.beginPath();cx.rect(r[0]*V.s+V.x,r[1]*V.s+V.y,(r[2]-r[0])*V.s,(r[3]-r[1])*V.s);cx.clip()}
 // silhouette dont le centre (0,0) est la position GPS
 function plane(){const q=[[0,-22],[3,-17],[3,-6],[21,6],[21,10],[3,5],[2.5,14],[8,19],[8,22],[0,20]];cx.beginPath();q.forEach((a,i)=>i?cx.lineTo(...a):cx.moveTo(...a));for(let i=q.length-2;i>0;i--)cx.lineTo(-q[i][0],q[i][1]);cx.closePath()}
@@ -368,17 +378,17 @@ function panDraw(S){if(!pan?.op||pan.map!==cur.id)return;const f=cur.frames[0],q
   cx.fillStyle=night?'rgba(20,22,24,.5)':'rgba(214,217,220,.68)';cx.fillRect(V.x,V.y,cur.w*V.s,cur.h*V.s);
   if(oc.width!==cv.width||oc.height!==cv.height){oc.width=cv.width;oc.height=cv.height}
   ox.setTransform(1,0,0,1,0,0);ox.globalCompositeOperation='source-over';ox.clearRect(0,0,oc.width,oc.height);ox.setTransform(R,0,0,R,0,0);ox.save();const fr=f.rect;ox.beginPath();ox.rect(fr[0]*V.s+V.x,fr[1]*V.s+V.y,(fr[2]-fr[0])*V.s,(fr[3]-fr[1])*V.s);ox.clip();
-  ox.lineCap=ox.lineJoin='round';ox.strokeStyle=ox.fillStyle='#000';ox.lineWidth=Math.max(34,64*V.s);
+  ox.lineCap=ox.lineJoin='round';ox.strokeStyle=ox.fillStyle='#000';ox.lineWidth=Math.max(34*KS(),64*V.s);
   for(const {o,pt} of PT){way(ox,pt);for(const [c,x,y] of ZN[cur.id]||[])if(c===o.apt)ox.fillRect((x-105)*V.s+V.x,(y-88)*V.s+V.y,210*V.s,132*V.s)}
   ox.restore();ox.globalCompositeOperation='source-in';ox.imageSmoothingQuality='high';ox.drawImage(bmp,V.x,V.y,cur.w*V.s,cur.h*V.s);
   if(night){ox.globalCompositeOperation='source-atop';ox.fillStyle='rgba(0,0,0,.35)';ox.fillRect(0,0,W,H)}
   cx.save();cx.setTransform(1,0,0,1,0,0);cx.drawImage(oc,0,0);cx.restore();
   cx.save();clip(f);cx.lineCap=cx.lineJoin='round';
-  PT.forEach(({o,pt},k)=>{const w=n>1&&k<n-1?14:7;for(const [c,l] of [['#fff',w+5],[o.c,w]]){cx.strokeStyle=c;cx.lineWidth=l;way(cx,pt)}});
+  PT.forEach(({o,pt},k)=>{const w=(n>1&&k<n-1?14:7)*KS();for(const [c,l] of [['#fff',w+5*KS()],[o.c,w]]){cx.strokeStyle=c;cx.lineWidth=l;way(cx,pt)}});
   for(const {o,pt,lg} of PT){lg.forEach((g,i)=>{const a=pt[i],b=pt[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<26)return;const an=Math.atan2(b[1]-a[1],b[0]-a[0]);
-      cx.save();cx.translate(b[0]-(b[0]-a[0])/L*12,b[1]-(b[1]-a[1])/L*12);cx.rotate(an);cx.beginPath();cx.moveTo(12,0);cx.lineTo(-8,11);cx.lineTo(-8,-11);cx.closePath();cx.fillStyle=o.c;cx.strokeStyle='#fff';cx.lineWidth=3;cx.stroke();cx.fill();cx.restore();
+      cx.save();cx.translate(b[0]-(b[0]-a[0])/L*12,b[1]-(b[1]-a[1])/L*12);cx.rotate(an);cx.scale(KS(),KS());cx.beginPath();cx.moveTo(12,0);cx.lineTo(-8,11);cx.lineTo(-8,-11);cx.closePath();cx.fillStyle=o.c;cx.strokeStyle='#fff';cx.lineWidth=3;cx.stroke();cx.fill();cx.restore();
       if(pan.k==='O2'&&g.h>0&&L>44){cx.font='700 15px -apple-system,system-ui,sans-serif';const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2,w=36;cx.fillStyle='#0070c0';cx.strokeStyle='#fff';cx.lineWidth=2;cx.beginPath();cx.rect(x-w/2,y-11,w,22);cx.fill();cx.stroke();cx.fillStyle='#fff';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(g.h,x,y+1);cx.textAlign='start'}});
-    const e=pt[pt.length-1];cx.beginPath();cx.arc(e[0],e[1],15,0,7);cx.strokeStyle='#fff';cx.lineWidth=8;cx.stroke();cx.strokeStyle=o.c;cx.lineWidth=5;cx.stroke()}
+    const e=pt[pt.length-1];cx.beginPath();cx.arc(e[0],e[1],15*KS(),0,7);cx.strokeStyle='#fff';cx.lineWidth=8*KS();cx.stroke();cx.strokeStyle=o.c;cx.lineWidth=5*KS();cx.stroke()}
   if(!pan.live){const m=q(pan.me);cx.beginPath();cx.arc(m[0],m[1],6,0,7);cx.fillStyle='#000';cx.strokeStyle='#fff';cx.lineWidth=2.5;cx.fill();cx.stroke()}cx.restore()}
 $('po').onclick=()=>panne('O2');$('p1').onclick=()=>panne('N1');$('pr').onclick=()=>{if(pan.live&&pan.op){pan.live=false;pan.at=Date.now();panShow();stat();draw()}else panne(pan.k)};$('px').onclick=()=>{pan=null;panShow();stat();draw()};
 
@@ -394,8 +404,11 @@ function safeAlt(p){const T=tj?.maps?.[cur.id];if(!T)return null;let h=null,tx='
   if(pan?.op&&!pan.live){let b=null;for(const o of pan.op)if(o.on){const g=prog(o,p);if(g.x<=5&&(!b||g.x<b.x))b={x:g.x,l:o.legs[g.i]}}if(b&&pan.k==='O2'&&b.l.h>=0){h=b.l.h;tx='vers '+b.l.to.trim()}}
   else{const s=locate(T,p);if(s.x<=5){const v=T.O2.filter(g=>(g[0]===s.f&&g[1]===s.t)||(g[0]===s.t&&g[1]===s.f)).map(g=>g[2]).filter(x=>x>=0);if(v.length){h=Math.max(...v);tx=s.f.trim()+' – '+s.t.trim()}}}
   return {h,tx,m:T.mga?.[Math.floor(p.lo)+','+Math.floor(p.la)],has:!!T.mga}}
+// sur téléphone, le panneau passe sous la carte au lieu de la recouvrir
+{const q=matchMedia('(max-width:700px)'),f=()=>q.matches?$('view').insertBefore($('pp'),$('stat')):$('stage').append($('pp'));q.addEventListener('change',f);f()}
+$('ijb').onclick=()=>$('file').click();
 let bs='';
-function boxes(){const p=P(),T=cur&&tj?.maps?.[cur.id],ok=!!(T&&p&&(sim||age()<lim())&&hits(cur,p.lo,p.la).length);$('bx').hidden=!ok;if(!ok){bs='';return}
+function boxes(){const p=P(),T=cur&&tj?.maps?.[cur.id],ok=!!(T&&p&&(sim||age()<lim())&&hits(cur,p.lo,p.la).length);$('bx').hidden=!ok;$('ij').hidden=!(cur&&!tj);if(!ok){bs='';return}
   const t=document.createElement('div'),a=document.createElement('div');
   if(pan)t.append(turnLine(pan.k,pan));else t.append(turnLine('O2',solve('O2')),turnLine('N1',solve('N1')));
   const z=safeAlt(p),q=document.createElement('p'),u=document.createElement('p'),mg=z.m?'MGA '+ft(z.m):z.has?'MGA non imprimée ici':'MGA : réimportez trajets.json';
@@ -534,10 +547,13 @@ $('simgo').onclick=()=>{const la=num('sla'),lo=num('slo'),t=num('str');if(!(Math
 $('simoff').onclick=()=>{manMode=false;$('ptr').setAttribute('aria-pressed',false);sim=null;pick();$('dlg').close();upd()};
 $('pick').onclick=$('replace').onclick=()=>$('file').click();
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;$('msg').textContent='';$('pick').textContent=$('replace').textContent='Enregistrement…';
-  try{await savePack(await f.arrayBuffer())}catch(x){$('msg').textContent=x.message||'Import impossible.'}
-  $('pick').textContent='Choisir cartes.pack';$('replace').textContent='Importer un fichier (cartes ou trajets)';home()};
+  try{await savePack(await f.arrayBuffer())}catch(x){$('msg').textContent=x.message||'Import impossible.';if(cur){$('ij').querySelector('span').textContent=$('msg').textContent;$('ij').querySelector('span').className='bad'}}
+  if(cur){if(!meta.maps.includes(cur)){$('back').click()}else{panShow();if(manMode&&tj)setMan(true);stat();draw();return done()}}
+  done();function done(){$('pick').textContent='Choisir cartes.pack';$('replace').textContent='Importer un fichier (cartes ou trajets)';if(!cur)home()}};
 (async()=>{
-  if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>$('offl').textContent='Prête hors ligne').catch(()=>{});
+  if('serviceWorker' in navigator&&window.isSecureContext){const had=!!navigator.serviceWorker.controller;let due=false;
+    // nouvelle version : rechargement seulement depuis l'accueil, jamais carte ouverte
+    const go=()=>{if(due&&$('view').hidden)location.reload()};navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had){due=true;go()}});$('back').addEventListener('click',go);navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).then(()=>$('offl').textContent='Prête hors ligne · v9').catch(()=>{})}
   try{meta=await dbGet('meta')||null;tj=await dbGet('traj')||null;if(tj&&tj.source!==meta?.source)tj=null}catch{$('msg').textContent='Stockage local inaccessible (navigation privée ?).'}
   if(!meta)try{const r=await fetch('cartes.pack');if(r.ok){$('sub').textContent='Chargement des cartes…';await savePack(await r.arrayBuffer())}}catch{}
   home();
