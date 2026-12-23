@@ -2,8 +2,10 @@ name: meteo
 # Récupère METAR et TAF (NOAA) et les publie dans la branche "meteo", lue par l'app.
 on:
   schedule:
-    - cron: "4,19,34,49 * * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
+  push:
+    branches: [main]
 permissions:
   contents: write
 concurrency:

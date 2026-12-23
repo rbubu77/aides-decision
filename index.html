@@ -49,14 +49,14 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #banner{background:var(--warn);color:#1b1300;padding:6px 14px;font-weight:600;font-size:15px;text-align:center}
 #load{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim)}
 .bot span{white-space:nowrap}.bot i{font-style:normal;color:var(--dim);margin-right:5px;font-size:14px}
-#gps{font-weight:600}
+#gps{font-weight:600;min-height:44px;padding:4px 12px}
 #pn{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:12px;display:flex;flex-direction:column;gap:10px}
 #pn button{min-height:60px;min-width:124px;font-weight:700;color:#fff;border:2px solid #fff;box-shadow:0 1px 6px #0008}#po{background:#0070c0}#p1{background:#d40000}
 #pp{position:absolute;left:max(12px,env(safe-area-inset-left));bottom:12px;width:min(300px,86vw);max-height:calc(100% - 24px);overflow:auto;background:#15181bf5;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:15px}
 #ph b{font-size:18px}#ph div{color:var(--dim)}#pw{color:var(--warn);margin:8px 0}#pw:empty{display:none}
 #pl button{display:block;width:100%;text-align:left;margin-top:8px;padding:8px 10px;border-left:8px solid var(--c);line-height:1.35;font-weight:400}
 #pl button[aria-pressed=true]{background:#2a3137;color:var(--ink);border-color:var(--line);border-left-color:var(--c);font-weight:400}#pl button[aria-pressed=false]{opacity:.55}
-#pl b{font-size:18px}#pl .now{display:block;font-weight:700;color:#fff}#pp .f{margin-top:10px}
+#pl b{font-size:18px}#pl .now{display:block;font-weight:700;color:#fff}#pp .f{margin-top:10px}#pr.go{background:#d40000;border-color:#fff;color:#fff;font-weight:700}#pr:disabled{opacity:.4}
 .ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;max-width:min(560px,92vw);max-height:86vh;overflow:auto;padding:20px}
 dialog::backdrop{background:#000a}
@@ -99,9 +99,9 @@ dialog h2{font-size:21px;margin:0 0 8px}dialog h3{font-size:17px;margin:20px 0 6
   </div>
   <div id="banner" hidden></div>
   <div id="stage"><canvas id="cv" aria-label="Carte"></canvas><div id="load">Chargement…</div>
-    <div id="pn" hidden><button id="po">Panne O2</button><button id="p1">Panne N-1</button></div>
-    <div id="pp" role="region" aria-label="Cheminements" hidden><div id="ph"></div><div id="pl"></div><div id="pw"></div><div class="f"><button id="pr">Refiger ici</button><button id="px">Fin</button></div></div></div>
-  <div class="bar bot" id="stat"><span id="gps" role="status">GPS…</span><span><i>GS</i><b id="gs">–</b></span><span><i>TRK</i><b id="trk">–</b></span><span><i>ALT GPS</i><b id="alt">–</b></span><span id="pos"></span><span><i>Précision</i><b id="acc">–</b></span><span id="off" class="warn"></span></div>
+    <div id="pn" hidden><button id="po">Route O2</button><button id="p1">Route N-1</button></div>
+    <div id="pp" role="region" aria-label="Cheminements" hidden><div id="ph"></div><div id="pl"></div><div id="pw"></div><div class="f"><button id="pr">PANNE : figer</button><button id="px">Fin</button></div></div></div>
+  <div class="bar bot" id="stat"><button id="gps">GPS…</button><span><i>GS</i><b id="gs">–</b></span><span><i>TRK</i><b id="trk">–</b></span><span><i>ALT GPS</i><b id="alt">–</b></span><span id="pos"></span><span><i>Précision</i><b id="acc">–</b></span><span id="off" class="warn"></span></div>
 </section>
 
 <dialog id="dlg">
@@ -110,10 +110,22 @@ dialog h2{font-size:21px;margin:0 0 8px}dialog h3{font-size:17px;margin:20px 0 6
   <button id="cross" aria-pressed="false">Afficher les croix de contrôle</button>
   <div id="notes"></div>
   <h3>Simuler une position</h3>
-  <p>Pour vérifier la carte au sol. Le GPS est ignoré tant que la simulation est active.</p>
+  <p>Pour vérifier la carte au sol. Le GPS et Starlink sont ignorés tant que la simulation est active.</p>
   <div class="f"><label>Latitude (° déc., S négatif)<input id="sla" inputmode="text" placeholder="-22.44"></label><label>Longitude (° déc., W négatif)<input id="slo" inputmode="text" placeholder="-68.90"></label><label>Route vraie (°)<input id="str" inputmode="numeric" value="0"></label></div>
   <p id="err" role="alert"></p>
   <div class="f"><button id="simgo">Simuler</button><button id="simoff">Revenir au GPS</button><button id="close">Fermer</button></div>
+</dialog>
+
+<dialog id="psd">
+  <h2>Source de position</h2>
+  <div class="seg" id="psg" role="group" aria-label="Source"></div>
+  <h3>GPS de l’iPad</h3><p id="ps1"></p>
+  <h3>Starlink de l’avion</h3><p id="ps2"></p>
+  <div class="f"><button id="pst">Tester Starlink</button><button id="psp">Coller la réponse</button></div>
+  <p style="margin-top:10px"><a id="psa" href="https://wifi.airfrance.com/starlinkrouter/diagnostics" target="_blank" rel="noopener" style="color:#7cc0ff">Ouvrir la page Starlink</a> pour copier la réponse à la main.</p>
+  <textarea id="psx" rows="3" placeholder="…ou collez le texte ici" aria-label="Réponse Starlink" style="width:100%;font:16px ui-monospace,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea>
+  <p id="psd2" class="warn"></p>
+  <button id="psc">Fermer</button>
 </dialog>
 
 <dialog id="wxd">
@@ -131,7 +143,7 @@ dialog h2{font-size:21px;margin:0 0 8px}dialog h3{font-size:17px;margin:20px 0 6
 const $=i=>document.getElementById(i),D=Math.PI/180,E=0.0818191908426;
 const LS={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 let meta=null,type=LS.get('type')||'A350',cur=null,bmp=null,V={s:1,x:0,y:0},follow=false,night=LS.get('night')==='1',cross=false;
-let fix=null,sim=null,gpsErr='',watch=null,lock=null,loadId=0,prev=null;
+let fix=null,gfix=null,sfix=null,src=LS.get('src')||'auto',slSt='Pas encore interrogé.',slT=0,slFail=0,sim=null,gpsErr='',watch=null,lock=null,loadId=0,prev=null;
 
 /* ---------- stockage local ---------- */
 const db=()=>new Promise((ok,ko)=>{const r=indexedDB.open('aides-decision',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)});
@@ -175,24 +187,52 @@ function startGps(){
       if(t===null&&r>.3&&p.timestamp-prev.t<120000)t=(Math.atan2(dx,dy)/D+360)%360;
       if(r>.3)prev={la:c.latitude,lo:c.longitude,t:p.timestamp}}
     else prev={la:c.latitude,lo:c.longitude,t:p.timestamp};
-    if(t===null&&fix&&c.speed>1&&p.timestamp-fix.t<60000)t=fix.trk;
-    fix={la:c.latitude,lo:c.longitude,acc:c.accuracy,gs:c.speed,trk:t,alt:c.altitude,t:p.timestamp};gpsErr='';upd()},
+    if(t===null&&gfix&&c.speed>1&&p.timestamp-gfix.t<60000)t=gfix.trk;
+    gfix={src:'gps',la:c.latitude,lo:c.longitude,acc:c.accuracy,gs:c.speed,trk:t,alt:c.altitude,t:p.timestamp};gpsErr='';pick();upd()},
   e=>{if(e.code===1){gpsErr='Localisation refusée : autorisez-la dans Réglages';navigator.geolocation.clearWatch(watch);watch=null}
-    else gpsErr=fix?'':'Pas de réception GPS';stat()},
+    else gpsErr=e.code===3?'Pas de réception GPS (délai dépassé)':'Pas de réception GPS';stat()},
   {enableHighAccuracy:true,maximumAge:0,timeout:30000});
 }
 function restartGps(){if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null}startGps()}
 async function wake(){try{if(!lock&&!$('view').hidden){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>lock=null)}}catch{}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('view').hidden){restartGps();wake();size()}});
-const age=()=>fix?Math.max(0,(Date.now()-fix.t)/1000):1e9;
+const ageOf=f=>f?Math.max(0,(Date.now()-f.t)/1000):1e9,age=()=>ageOf(fix),lim=()=>fix?.src==='sl'?120:30;
+const gpsOk=()=>ageOf(gfix)<10&&gfix.acc<=1852;
+function pick(){fix=src==='gps'?gfix:src==='sl'?sfix:gpsOk()||!sfix||ageOf(sfix)>ageOf(gfix)+20&&gfix?.acc<=5556?gfix:sfix}
+/* Starlink : lastUpdateRelativeNs = âge de la dernière mise à jour reçue de l'antenne */
+const SL='https://wifi.airfrance.com/starlinkrouter/diagnostics';
+function slRead(txt){let j;try{j=JSON.parse(txt.trim())}catch{throw Error('Réponse illisible : copiez tout le texte, de { à }.')}
+  const l=j?.dish?.location,ns=j?.dish?.lastUpdateRelativeNs;if(!l||l.enabled===false||!Number.isFinite(l.latitude)||!Number.isFinite(l.longitude)||Math.abs(l.latitude)>90||Math.abs(l.longitude)>180||(!l.latitude&&!l.longitude))throw Error('Starlink répond, mais sans position.');
+  const t=Date.now()-(Number.isFinite(ns)?Math.abs(ns)/1e6:0),o=sfix;let trk=o?.trk??null,gs=o?.gs??null;
+  if(o&&t<o.t-3000)throw Error('Réponse plus ancienne que la position déjà connue : ignorée.');
+  if(o){const d=t-o.t,m=NM([o.lo,o.la],[l.longitude,l.latitude]);if(d>600000){trk=gs=null}else if(d>3000&&m>.3){trk=(Math.atan2((((l.longitude-o.lo+540)%360)-180)*Math.cos(l.latitude*D),l.latitude-o.la)/D+360)%360;gs=m*1852/(d/1000);if(gs>400)gs=null}else if(d<=3000&&m<=.3){sfix={...o,t:Math.max(o.t,t)};return}}
+  sfix={src:'sl',la:l.latitude,lo:l.longitude,acc:null,gs,trk,alt:Number.isFinite(l.altitudeMeters)?l.altitudeMeters:null,t}}
+async function slGo(man){slT=Date.now();if(man){slSt='Interrogation…';psShow()}const c=new AbortController(),k=setTimeout(()=>c.abort(),8000);
+  try{const q=await fetch(SL,{cache:'no-store',signal:c.signal});if(!q.ok)throw Error('Starlink a répondu : erreur '+q.status+'.');slRead(await q.text());slSt='Lecture automatique active.';slFail=0}
+  catch(e){slFail++;if(e instanceof TypeError){let up=false;try{await fetch(SL,{mode:'no-cors',cache:'no-store',signal:c.signal});up=true}catch{}
+      slSt=up?'La page répond, mais le site interdit à l’app de la lire. Utilisez « Ouvrir la page », copiez tout, puis « Coller la réponse ».':'Page injoignable : iPad non connecté au Wi-Fi de bord, ou avion sans Starlink.'}
+    else slSt=e.name==='AbortError'?'Pas de réponse en 8 s.':e.message}
+  clearTimeout(k);pick();upd();psShow()}
+// toutes les 10 s si Starlink sert, sinon une tentative par minute après un échec
+setInterval(()=>{if(document.hidden||$('view').hidden||src==='gps'||sim)return;if(src==='auto'&&gpsOk())return;if(Date.now()-slT>=(slFail?60000:10000))slGo()},1000);
+function slPaste(t){try{slRead(t);slSt='Position collée. Recollez-la pour l’actualiser et obtenir la route.';$('psx').value=''}catch(e){slSt=e.message}pick();upd();psShow()}
+const agoS=f=>{const a=ageOf(f);return a<120?Math.round(a)+' s':a<7200?Math.round(a/60)+' min':Math.round(a/3600)+' h'};
+let perm='';try{navigator.permissions?.query({name:'geolocation'}).then(q=>{const f=()=>{perm=q.state;psShow()};q.onchange=f;f()}).catch(()=>{})}catch{}
+function psShow(){if(!$('psd').open)return;$('psg').replaceChildren(...[['auto','Auto'],['gps','GPS iPad'],['sl','Starlink']].map(([v,t])=>btn(t,src===v,()=>{src=v;LS.set('src',v);slT=0;pick();upd();psShow()})));
+  const f=x=>dm(x.la,'N','S')+' '+dm(x.lo,'E','W')+', il y a '+agoS(x);
+  $('ps1').textContent=(gfix?f(gfix)+', précision '+(gfix.acc>=1852?(gfix.acc/1852).toFixed(1)+' NM (trop vague pour du GPS : sans doute une position réseau)':Math.round(gfix.acc)+' m')+'. ':'Aucune position reçue. ')+(gpsErr&&perm!=='denied'?gpsErr+'. ':'')+(perm==='denied'?'Autorisation refusée : Réglages > Confidentialité > Service de localisation.':perm==='prompt'?'Autorisation pas encore donnée.':'');
+  $('ps2').textContent=(sfix?f(sfix)+'. ':'')+slSt;
+  const d=gfix&&sfix&&ageOf(gfix)<60&&ageOf(sfix)<60?NM([gfix.lo,gfix.la],[sfix.lo,sfix.la]):0;$('psd2').textContent=d>15?'Écart de '+Math.round(d)+' NM entre les deux sources.':''}
+$('gps').onclick=()=>{$('psd').showModal();psShow()};$('psc').onclick=()=>$('psd').close();$('pst').onclick=()=>slGo(true);
+$('psp').onclick=async()=>{try{slPaste(await navigator.clipboard.readText())}catch{slSt='Collage refusé : collez le texte dans le cadre.';psShow();$('psx').focus()}};
+$('psx').oninput=()=>{const v=$('psx').value.trim();if(v.endsWith('}'))slPaste(v)};
 const P=()=>sim||fix;
-function upd(){if(follow)center();stat();draw()}
+function upd(){if(follow)center();stat();live();draw()}
 function stat(){
   const g=$('gps'),p=P();let c='',s='';
   if(sim){s='SIMULATION';c='warn'}
-  else if(gpsErr){s=gpsErr;c='bad'}
-  else if(!fix){s='Recherche GPS…';c='warn'}
-  else{const a=age();s=a<10?'GPS':'GPS figé depuis '+(a<120?Math.round(a)+' s':Math.round(a/60)+' min');c=a<10?(fix.acc>1852?'warn':'ok'):a<30?'warn':'bad'}
+  else if(!fix){s=src==='sl'?'Starlink : pas de position':gpsErr||'Recherche GPS…';c=gpsErr||src==='sl'?'bad':'warn'}
+  else{const a=age(),n=fix.src==='sl'?'Starlink':'GPS',l=lim();s=n+(a<10?'':a<l?' · '+Math.round(a)+' s':' périmé · '+agoS(fix));c=a<l/3?(fix.acc>1852?'warn':'ok'):a<l?'warn':'bad'}
   g.textContent=s;g.className=c;
   $('gs').textContent=p&&Number.isFinite(p.gs)?Math.round(p.gs*1.943844)+' kt':'–';
   $('trk').textContent=p&&Number.isFinite(p.trk)?String(Math.round(p.trk)%360).padStart(3,'0')+'° V':'–';
@@ -203,7 +243,7 @@ function stat(){
   const b=$('banner'),w=cur?.warn?.[type],t=[sim&&'POSITION SIMULÉE',w].filter(Boolean).join(' — ');
   b.hidden=!t;b.textContent=t;
 }
-setInterval(()=>{if(!$('view').hidden){stat();if(pan)panShow();draw()}},1000);
+setInterval(()=>{if(!$('view').hidden){pick();stat();live();if(pan)panShow();psShow();draw()}},1000);
 
 /* ---------- dessin ---------- */
 const cv=$('cv'),cx=cv.getContext('2d');let W=0,H=0,R=1,raf=0;
@@ -235,7 +275,7 @@ function paint(){
       cx.lineWidth=4;cx.strokeStyle='#fff';cx.fillStyle='#0a7d32';cx.strokeText(n,x+6,y-6);cx.fillText(n,x+6,y-6)}cx.restore()}
   panDraw(S);
   const p=P();if(!p)return;
-  const old=!sim&&age()>=30;
+  const old=!sim&&age()>=lim();
   for(const h of hits(cur,p.lo,p.la)){const [x,y]=S(h.p);cx.save();clip(h.f);
     if(p.acc>0&&!sim){const q=toPx(h.f,p.lo,p.la+p.acc/111320),r=(h.p[1]-q[1])*V.s;if(r>20){cx.beginPath();cx.arc(x,y,r,0,7);cx.fillStyle='rgba(255,61,240,.14)';cx.fill();cx.strokeStyle='#ff3df0';cx.lineWidth=1;cx.stroke()}}
     cx.translate(x,y);cx.scale(.72,.72);const col=old?'#8b8b8b':'#ff3df0';
@@ -265,11 +305,11 @@ function paths(T,G,from,ban){const ds={[from]:0},pv={},br=(a,b)=>onSeg(T.nodes[a
     for(const [a,b,h] of G){if(a!==u||(a===ban[0]&&b===ban[1])||(a===ban[1]&&b===ban[0]))continue;const w=pv[u]?pv[u][0]:ban.find(x=>x!==from);if(dA(br(w,u),br(a,b))>155)continue;if(h!==0&&safe(u)&&!(T.keep||[]).some(z=>z[0]===a&&z[1]===b))continue;const d=ds[u]+NM(T.nodes[a],T.nodes[b]);if(ds[b]===undefined||d<ds[b]){ds[b]=d;pv[b]=[a,h];Q.add(b)}}}
   return out}
 function locate(T,p){let b=null;for(const [f,t,o] of T.sec){const s=onSeg([p.lo,p.la],T.nodes[f],T.nodes[t]),da=Number.isFinite(p.trk)?dA(p.trk,s.brg):0,c=s.x+da/12;if(!b||c<b.c)b={...s,c,f,t,o,da}}return b}
-function panne(k){
-  const T=tj?.maps?.[cur.id],p=P(),fail=t=>{pan={k,err:t};panShow();draw()};if(!T)return;
-  if(!p)return fail('Pas de position GPS.');if(!sim&&age()>=30)return fail('Position GPS figée : aucun tracé.');if(p.acc>5556)return fail('Précision GPS insuffisante : aucun tracé.');
-  const s=locate(T,p);if(s.x>25)return fail('À '+Math.round(s.x)+' NM de la route publiée la plus proche : aucun tracé.');
-  if(s.da>90)return fail('Route suivie opposée au sens de cette carte. Vérifiez Aller / Retour.');
+function solve(k){
+  const T=tj?.maps?.[cur.id],p=P(),fail=(t,c)=>({k,err:t,code:c});if(!T)return fail('Pas de trajets pour cette carte.');
+  if(!p)return fail('Pas de position.','pos');if(!sim&&age()>=lim())return fail('Position périmée ('+agoS(fix)+').','pos');if(p.acc>5556)return fail('Position trop imprécise.','pos');
+  const s=locate(T,p);if(s.x>25)return fail('À '+Math.round(s.x)+' NM de la route publiée la plus proche : aucun tracé.','loin');
+  if(s.da>90)return fail('Route suivie opposée au sens de cette carte. Vérifiez Aller / Retour.','sens');
   const G=T[k],e=(a,b)=>G.find(g=>g[0]===a&&g[1]===b),me=[p.lo,p.la],op=[];
   for(const [to,fr] of [[s.t,s.f],[s.f,s.t]]){const g=e(fr,to);if(!g)continue;const d0=NM(me,T.nodes[to]);
     for(const q of isApt(to)?[{apt:to,n:[to],d:0}]:paths(T,G,to,[s.f,s.t]))op.push({apt:q.apt,back:to===s.f,d:d0+q.d,
@@ -279,31 +319,55 @@ function panne(k){
   // l'issue la plus proche, puis la plus proche qui part réellement ailleurs
   const A=uq[0],sh=o=>{let n=0;while(n<o.legs.length&&n<A.legs.length&&o.legs[n].to===A.legs[n].to)n++;return n},B=uq.find(o=>o.back!==A.back)||uq.slice(1).sort((x,y)=>sh(x)-sh(y)||x.d-y.d)[0];
   const L=[A,...(B?[B]:[]),...uq.filter(o=>o!==A&&o!==B)].slice(0,4);L.forEach((o,i)=>{o.c=CO[i];o.on=i<2});
-  const w=[];if(s.x>5)w.push('À '+Math.round(s.x)+' NM de la route : les MTCA sont établies à 5 NM.');
+  const w=[];if(!Number.isFinite(p.trk))w.push('Route suivie inconnue : vérifiez le sens Aller / Retour.');if(s.x>5)w.push('À '+Math.round(s.x)+' NM de la route : les MTCA sont établies à 5 NM.');
   if(s.o.hatch&&L.some(o=>o.back))w.push('Demi-tour interdit côté '+s.o.hatch+'.');if(s.o.a350&&type==='B787')w.push('Routing réservé à l’A350 sur cette carte.');
   let dp='';for(const n of T.dp[k])if(n===s.f||n===s.t){const x=NM(me,T.nodes[n]);dp=(n===s.t?'Avant ':'Après ')+n.trim()+' ('+Math.round(x)+' NM)';if(x<5)w.push('Point de décision à moins de 5 NM : vérifiez le côté.')}
-  pan={k,s,op:L,w,dp,at:Date.now(),me,map:cur.id};panShow();draw()}
+  return {k,s,op:L,w,dp,da:s.da,at:Date.now(),me,map:cur.id}}
+const key=o=>o.apt+(o.back?'<':'>');
+function panne(k){const r=solve(k);pan={...r,live:true,sel:pan?.k===k?pan.sel||{}:{}};if(pan.op)for(const o of pan.op)if(key(o) in pan.sel)o.on=pan.sel[key(o)];panShow();draw()}
+// temps réel : recalcul à chaque position ; un demi-tour fige le dernier tracé, une perte de position le conserve
+function live(){if(!pan?.live)return;const r=solve(pan.k);
+  if(r.op&&!(pan.op&&r.da>75)){for(const o of r.op)if(key(o) in pan.sel)o.on=pan.sel[key(o)];pan={...r,live:true,sel:pan.sel}}
+  else if(!pan.op)pan={...r,live:true,sel:pan.sel};
+  else if(r.code==='pos')pan.note=r.err+' Dernier tracé conservé.';
+  else{pan.live=false;pan.note='Tracé figé automatiquement : '+(r.code==='loin'?'éloignement de la route.':'changement de cap détecté.')}
+  panShow()}
 // étape en cours et distance restante selon la position réelle
-function prog(o,p){let b=null;o.legs.forEach((g,i)=>{const s=onSeg([p.lo,p.la],g.a,g.b);if(!b||s.x<b.x-.01)b={i,x:s.x}});let d=NM([p.lo,p.la],o.legs[b.i].b);for(let i=b.i+1;i<o.legs.length;i++)d+=NM(o.legs[i].a,o.legs[i].b);return {...b,d}}
+function prog(o,p){let b=null;o.legs.forEach((g,i)=>{const s=onSeg([p.lo,p.la],g.a,g.b);if(!b||s.x<b.x-.01)b={i,x:s.x,t:s.t}});let d=NM([p.lo,p.la],o.legs[b.i].b);for(let i=b.i+1;i<o.legs.length;i++)d+=NM(o.legs[i].a,o.legs[i].b);return {...b,d}}
 const mt=(h,k)=>k==='O2'?h>0?'MTCA '+(h*100).toLocaleString('fr-FR')+' ft':h===0?'MTCA ≤ 10 000 ft':'':h===0?'MTCA ≤ 10 000 ft':'';
-function panShow(){const has=!!(cur&&tj?.maps?.[cur.id]);$('pn').hidden=!has||!!pan;$('pp').hidden=!pan;if(!pan)return;const p=P(),z=new Date(pan.at||0),h2=n=>String(n).padStart(2,'0');
-  const h=document.createElement('b');h.textContent='Panne '+(pan.k==='O2'?'O2':'N-1')+(pan.err?'':' · figée à '+h2(z.getUTCHours())+h2(z.getUTCMinutes())+'Z');h.style.color=pan.k==='O2'?'#6db8ff':'#ff8a80';
-  const i=document.createElement('div');i.textContent=pan.err||(pan.s.f.trim()+' → '+pan.s.t.trim()+(pan.dp?' · '+pan.dp:''));$('ph').replaceChildren(h,i);$('pw').textContent=pan.err?'':pan.w.join(' ');
-  $('pl').replaceChildren(...(pan.op||[]).map(o=>{const b=btn('',o.on,()=>{o.on=!o.on;panShow();draw()});b.style.setProperty('--c',o.c);const g=p?prog(o,p):null,t=document.createElement('b'),n=document.createElement('span'),v=document.createElement('span');
+let sig='';
+function panShow(){const has=!!(cur&&tj?.maps?.[cur.id]);$('pn').hidden=!has||!!pan;$('pp').hidden=!pan;if(!pan){sig='';return}const p=P(),z=new Date(pan.at||0),h2=n=>String(n).padStart(2,'0');
+  const h=document.createElement('b');h.textContent=(pan.k==='O2'?'O2':'N-1')+(pan.live?' · temps réel':' · figé à '+h2(z.getUTCHours())+h2(z.getUTCMinutes())+'Z');h.style.color=pan.k==='O2'?'#6db8ff':'#ff8a80';
+  const i=document.createElement('div');i.textContent=pan.err||(pan.s.f.trim()+' → '+pan.s.t.trim()+(pan.dp?' · '+pan.dp:''));$('ph').replaceChildren(h,i);$('pw').textContent=pan.err?'':[pan.note,...pan.w].filter(Boolean).join(' ');
+  const nl=(pan.op||[]).map(o=>{const b=btn('',o.on,()=>{const x=pan.op.find(q=>key(q)===key(o));if(!x)return;x.on=!x.on;pan.sel[key(o)]=x.on;panShow();draw()});b.style.setProperty('--c',o.c);const g=p?prog(o,p):null,t=document.createElement('b'),n=document.createElement('span'),v=document.createElement('span');
     t.textContent=o.apt+(g?' · '+Math.round(g.d)+' NM':'');const l=[];o.legs.forEach((q,j)=>{l.push(q.to.trim()+(pan.k==='O2'&&q.h>0?' ('+q.h+')':''))});v.textContent=(o.back?'Demi-tour : ':'')+l.join(' → ');
-    n.className='now';if(g&&o.on)n.textContent=g.x>5?'À '+Math.round(g.x)+' NM du tracé':['Vers '+o.legs[g.i].to.trim(),mt(o.legs[g.i].h,pan.k)].filter(Boolean).join(' · ');b.append(t,n,v);return b}));
-  $('pr').textContent=pan.err?'Réessayer':'Refiger ici'}
-function panDraw(S){if(!pan?.op||pan.map!==cur.id)return;const T=tj.maps[cur.id],f=cur.frames[0],q=c=>S(toPx(f,c[0],c[1]));cx.save();clip(f);
-  cx.fillStyle=night?'rgba(0,0,0,.35)':'rgba(255,255,255,.5)';cx.fillRect(0,0,W,H);cx.lineCap=cx.lineJoin='round';
-  const on=pan.op.filter(o=>o.on).reverse(),n=on.length;
-  on.forEach((o,k)=>{const pt=[q(o.legs[0].a),...o.legs.map(g=>q(g.b))],w=n>1?(k===n-1?7:15):8;
-    for(const [c,l] of [['#fff',w+5],[o.c,w]]){cx.strokeStyle=c;cx.lineWidth=l;cx.beginPath();pt.forEach((a,i)=>i?cx.lineTo(...a):cx.moveTo(...a));cx.stroke()}});
-  for(const o of on){const pt=[q(o.legs[0].a),...o.legs.map(g=>q(g.b))];o.legs.forEach((g,i)=>{const a=pt[i],b=pt[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<26)return;const an=Math.atan2(b[1]-a[1],b[0]-a[0]);
+    n.className='now';if(g&&o.on)n.textContent=g.x>5?'À '+Math.round(g.x)+' NM du tracé':['Vers '+o.legs[g.i].to.trim(),mt(o.legs[g.i].h,pan.k)].filter(Boolean).join(' · ');b.append(t,n,v);return b});
+  // ne remplacer les boutons que si leur contenu change, sinon un toucher peut se perdre
+  const g2=nl.map(b=>b.outerHTML).join('');if(g2!==sig){sig=g2;$('pl').replaceChildren(...nl)}
+  $('pr').textContent=pan.live?'PANNE : figer':'Reprendre temps réel';$('pr').className=pan.live?'go':'';$('pr').disabled=!!(pan.live&&!pan.op)}
+// tout en gris, sauf un couloir en couleur le long de ce qu'il reste à parcourir
+const oc=document.createElement('canvas'),ox=oc.getContext('2d');
+function panDraw(S){if(!pan?.op||pan.map!==cur.id)return;const f=cur.frames[0],q=c=>S(toPx(f,c[0],c[1])),p=P();
+  const on=pan.op.filter(o=>o.on).reverse(),n=on.length,PT=on.map(o=>{const g=p?prog(o,p):{i:0,t:0,x:0},l=o.legs[g.i],st=g.x<=5&&p?[p.lo,p.la]:[l.a[0]+(l.b[0]-l.a[0])*g.t,l.a[1]+(l.b[1]-l.a[1])*g.t];
+    return {o,pt:[q(st),...o.legs.slice(g.i).map(l=>q(l.b))],lg:o.legs.slice(g.i),x:g.x}}).filter((a,i,A)=>pan.live||a.x<=10||!A.some(b=>b.x<=5));
+  const way=(c,pt)=>{c.beginPath();pt.forEach((a,i)=>i?c.lineTo(...a):c.moveTo(...a));c.stroke()};
+  cx.save();cx.globalCompositeOperation='saturation';cx.fillStyle='#808080';cx.fillRect(V.x,V.y,cur.w*V.s,cur.h*V.s);cx.restore();
+  cx.fillStyle=night?'rgba(20,22,24,.5)':'rgba(214,217,220,.68)';cx.fillRect(V.x,V.y,cur.w*V.s,cur.h*V.s);
+  if(oc.width!==cv.width||oc.height!==cv.height){oc.width=cv.width;oc.height=cv.height}
+  ox.setTransform(1,0,0,1,0,0);ox.globalCompositeOperation='source-over';ox.clearRect(0,0,oc.width,oc.height);ox.setTransform(R,0,0,R,0,0);ox.save();const fr=f.rect;ox.beginPath();ox.rect(fr[0]*V.s+V.x,fr[1]*V.s+V.y,(fr[2]-fr[0])*V.s,(fr[3]-fr[1])*V.s);ox.clip();
+  ox.lineCap=ox.lineJoin='round';ox.strokeStyle=ox.fillStyle='#000';ox.lineWidth=Math.max(34,64*V.s);
+  for(const {o,pt} of PT){way(ox,pt);for(const [c,x,y] of ZN[cur.id]||[])if(c===o.apt)ox.fillRect((x-105)*V.s+V.x,(y-88)*V.s+V.y,210*V.s,132*V.s)}
+  ox.restore();ox.globalCompositeOperation='source-in';ox.imageSmoothingQuality='high';ox.drawImage(bmp,V.x,V.y,cur.w*V.s,cur.h*V.s);
+  if(night){ox.globalCompositeOperation='source-atop';ox.fillStyle='rgba(0,0,0,.35)';ox.fillRect(0,0,W,H)}
+  cx.save();cx.setTransform(1,0,0,1,0,0);cx.drawImage(oc,0,0);cx.restore();
+  cx.save();clip(f);cx.lineCap=cx.lineJoin='round';
+  PT.forEach(({o,pt},k)=>{const w=n>1&&k<n-1?14:7;for(const [c,l] of [['#fff',w+5],[o.c,w]]){cx.strokeStyle=c;cx.lineWidth=l;way(cx,pt)}});
+  for(const {o,pt,lg} of PT){lg.forEach((g,i)=>{const a=pt[i],b=pt[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<26)return;const an=Math.atan2(b[1]-a[1],b[0]-a[0]);
       cx.save();cx.translate(b[0]-(b[0]-a[0])/L*12,b[1]-(b[1]-a[1])/L*12);cx.rotate(an);cx.beginPath();cx.moveTo(12,0);cx.lineTo(-8,11);cx.lineTo(-8,-11);cx.closePath();cx.fillStyle=o.c;cx.strokeStyle='#fff';cx.lineWidth=3;cx.stroke();cx.fill();cx.restore();
       if(pan.k==='O2'&&g.h>0&&L>44){cx.font='700 15px -apple-system,system-ui,sans-serif';const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2,w=36;cx.fillStyle='#0070c0';cx.strokeStyle='#fff';cx.lineWidth=2;cx.beginPath();cx.rect(x-w/2,y-11,w,22);cx.fill();cx.stroke();cx.fillStyle='#fff';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(g.h,x,y+1);cx.textAlign='start'}});
     const e=pt[pt.length-1];cx.beginPath();cx.arc(e[0],e[1],15,0,7);cx.strokeStyle='#fff';cx.lineWidth=8;cx.stroke();cx.strokeStyle=o.c;cx.lineWidth=5;cx.stroke()}
-  const m=q(pan.me);cx.beginPath();cx.arc(m[0],m[1],6,0,7);cx.fillStyle='#000';cx.strokeStyle='#fff';cx.lineWidth=2.5;cx.fill();cx.stroke();cx.restore()}
-$('po').onclick=()=>panne('O2');$('p1').onclick=()=>panne('N1');$('pr').onclick=()=>panne(pan.k);$('px').onclick=()=>{pan=null;panShow();draw()};
+  if(!pan.live){const m=q(pan.me);cx.beginPath();cx.arc(m[0],m[1],6,0,7);cx.fillStyle='#000';cx.strokeStyle='#fff';cx.lineWidth=2.5;cx.fill();cx.stroke()}cx.restore()}
+$('po').onclick=()=>panne('O2');$('p1').onclick=()=>panne('N1');$('pr').onclick=()=>{if(pan.live&&pan.op){pan.live=false;pan.at=Date.now();panShow();draw()}else panne(pan.k)};$('px').onclick=()=>{pan=null;panShow();draw()};
 
 /* ---------- météo : relais GitHub, dernier relevé conservé hors ligne ---------- */
 const WXU='https://raw.githubusercontent.com/rbubu77/aides-decision/meteo/meteo.json';
@@ -387,7 +451,7 @@ $('cross').onclick=()=>setCross(!cross);$('close').onclick=()=>$('dlg').close();
 const num=i=>{const v=$(i).value.trim().replace(',','.').replace('−','-');return v===''?NaN:Number(v)};
 $('simgo').onclick=()=>{const la=num('sla'),lo=num('slo'),t=num('str');if(!(Math.abs(la)<=85&&Math.abs(lo)<=180)){$('err').textContent='Latitude ou longitude invalide.';return}
   sim={la,lo,trk:Number.isFinite(t)?((t%360)+360)%360:null,gs:null,alt:null,acc:null};$('dlg').close();upd()};
-$('simoff').onclick=()=>{sim=null;$('dlg').close();upd()};
+$('simoff').onclick=()=>{sim=null;pick();$('dlg').close();upd()};
 $('pick').onclick=$('replace').onclick=()=>$('file').click();
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;$('msg').textContent='';$('pick').textContent=$('replace').textContent='Enregistrement…';
   try{await savePack(await f.arrayBuffer())}catch(x){$('msg').textContent=x.message||'Import impossible.'}
