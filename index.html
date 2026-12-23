@@ -50,6 +50,13 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #load{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim)}
 .bot span{white-space:nowrap}.bot i{font-style:normal;color:var(--dim);margin-right:5px;font-size:14px}
 #gps{font-weight:600}
+#pn{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:12px;display:flex;flex-direction:column;gap:10px}
+#pn button{min-height:60px;min-width:124px;font-weight:700;color:#fff;border:2px solid #fff;box-shadow:0 1px 6px #0008}#po{background:#0070c0}#p1{background:#d40000}
+#pp{position:absolute;left:max(12px,env(safe-area-inset-left));bottom:12px;width:min(300px,86vw);max-height:calc(100% - 24px);overflow:auto;background:#15181bf5;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:15px}
+#ph b{font-size:18px}#ph div{color:var(--dim)}#pw{color:var(--warn);margin:8px 0}#pw:empty{display:none}
+#pl button{display:block;width:100%;text-align:left;margin-top:8px;padding:8px 10px;border-left:8px solid var(--c);line-height:1.35;font-weight:400}
+#pl button[aria-pressed=true]{background:#2a3137;color:var(--ink);border-color:var(--line);border-left-color:var(--c);font-weight:400}#pl button[aria-pressed=false]{opacity:.55}
+#pl b{font-size:18px}#pl .now{display:block;font-weight:700;color:#fff}#pp .f{margin-top:10px}
 .ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;max-width:min(560px,92vw);max-height:86vh;overflow:auto;padding:20px}
 dialog::backdrop{background:#000a}
@@ -72,7 +79,7 @@ dialog h2{font-size:21px;margin:0 0 8px}dialog h3{font-size:17px;margin:20px 0 6
   <p id="msg" role="alert"></p>
   <footer id="foot" hidden>
     <div>Conscience de la situation uniquement, pas un moyen de navigation. La référence reste l’aide à la décision publiée.</div>
-    <button id="replace">Remplacer les cartes</button> <span id="offl"></span>
+    <button id="replace">Importer un fichier (cartes ou trajets)</button> <span id="offl"></span>
   </footer>
   <input type="file" id="file" hidden>
 </div></main>
@@ -91,7 +98,9 @@ dialog h2{font-size:21px;margin:0 0 8px}dialog h3{font-size:17px;margin:20px 0 6
     <button id="ctl" aria-pressed="false">Calage</button>
   </div>
   <div id="banner" hidden></div>
-  <div id="stage"><canvas id="cv" aria-label="Carte"></canvas><div id="load">Chargement…</div></div>
+  <div id="stage"><canvas id="cv" aria-label="Carte"></canvas><div id="load">Chargement…</div>
+    <div id="pn" hidden><button id="po">Panne O2</button><button id="p1">Panne N-1</button></div>
+    <div id="pp" role="region" aria-label="Cheminements" hidden><div id="ph"></div><div id="pl"></div><div id="pw"></div><div class="f"><button id="pr">Refiger ici</button><button id="px">Fin</button></div></div></div>
   <div class="bar bot" id="stat"><span id="gps" role="status">GPS…</span><span><i>GS</i><b id="gs">–</b></span><span><i>TRK</i><b id="trk">–</b></span><span><i>ALT GPS</i><b id="alt">–</b></span><span id="pos"></span><span><i>Précision</i><b id="acc">–</b></span><span id="off" class="warn"></span></div>
 </section>
 
@@ -127,8 +136,11 @@ let fix=null,sim=null,gpsErr='',watch=null,lock=null,loadId=0,prev=null;
 /* ---------- stockage local ---------- */
 const db=()=>new Promise((ok,ko)=>{const r=indexedDB.open('aides-decision',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)});
 async function dbGet(k){const d=await db();try{return await new Promise((ok,ko)=>{const q=d.transaction('s').objectStore('s').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ko(q.error)})}finally{d.close()}}
+async function saveTraj(buf){const j=JSON.parse(new TextDecoder().decode(buf));
+  if(j.format!=='aides-trajets-1')throw Error('Fichier non reconnu.');if(!meta)throw Error('Importez d’abord cartes.pack.');if(j.source!==meta.source)throw Error('Ces trajets correspondent à une autre édition des cartes.');
+  const d=await db();try{await new Promise((ok,ko)=>{const t=d.transaction('s','readwrite');t.objectStore('s').put(j,'traj');t.oncomplete=ok;t.onerror=t.onabort=()=>ko(t.error||Error('Enregistrement impossible.'))})}finally{d.close()}tj=j}
 async function savePack(buf){
-  const u=new Uint8Array(buf);
+  const u=new Uint8Array(buf);if(u[0]===123){try{return await saveTraj(buf)}catch(e){throw e instanceof SyntaxError?Error('Fichier illisible.'):e}}
   if(u.length<8||String.fromCharCode(...u.slice(0,4))!=='ADP1')throw Error('Ce fichier n’est pas un cartes.pack valide.');
   const n=new DataView(buf).getUint32(4,true),m=JSON.parse(new TextDecoder().decode(u.subarray(8,8+n))),b=8+n;
   if(m.format!=='aides-decision-1')throw Error('Version de fichier non reconnue.');
@@ -140,7 +152,7 @@ async function savePack(buf){
     for(const p of m.maps)s.put(buf.slice(b+p.off,b+p.off+p.len),'p'+p.id);
     t.oncomplete=ok;t.onerror=t.onabort=()=>ko(t.error||Error('Enregistrement impossible (espace insuffisant ?)'))})}finally{d.close()}
   try{await navigator.storage?.persist?.()}catch{}
-  meta=m;
+  meta=m;tj=null;
 }
 
 /* ---------- géodésie ---------- */
@@ -191,7 +203,7 @@ function stat(){
   const b=$('banner'),w=cur?.warn?.[type],t=[sim&&'POSITION SIMULÉE',w].filter(Boolean).join(' — ');
   b.hidden=!t;b.textContent=t;
 }
-setInterval(()=>{if(!$('view').hidden){stat();draw()}},1000);
+setInterval(()=>{if(!$('view').hidden){stat();if(pan)panShow();draw()}},1000);
 
 /* ---------- dessin ---------- */
 const cv=$('cv'),cx=cv.getContext('2d');let W=0,H=0,R=1,raf=0;
@@ -221,6 +233,7 @@ function paint(){
     for(const [n,lo,la] of f.apt){const [x,y]=S(toPx(f,lo,la));
       for(const [c,w] of [['#fff',5],['#0a7d32',2]]){cx.strokeStyle=c;cx.lineWidth=w;cx.beginPath();cx.moveTo(x-14,y);cx.lineTo(x+14,y);cx.moveTo(x,y-14);cx.lineTo(x,y+14);cx.stroke()}
       cx.lineWidth=4;cx.strokeStyle='#fff';cx.fillStyle='#0a7d32';cx.strokeText(n,x+6,y-6);cx.fillText(n,x+6,y-6)}cx.restore()}
+  panDraw(S);
   const p=P();if(!p)return;
   const old=!sim&&age()>=30;
   for(const h of hits(cur,p.lo,p.la)){const [x,y]=S(h.p);cx.save();clip(h.f);
@@ -235,6 +248,62 @@ function paint(){
 function clip(f){const r=f.rect;cx.beginPath();cx.rect(r[0]*V.s+V.x,r[1]*V.s+V.y,(r[2]-r[0])*V.s,(r[3]-r[1])*V.s);cx.clip()}
 // silhouette dont le centre (0,0) est la position GPS
 function plane(){const q=[[0,-22],[3,-17],[3,-6],[21,6],[21,10],[3,5],[2.5,14],[8,19],[8,22],[0,20]];cx.beginPath();q.forEach((a,i)=>i?cx.lineTo(...a):cx.moveTo(...a));for(let i=q.length-2;i>0;i--)cx.lineTo(-q[i][0],q[i][1]);cx.closePath()}
+
+/* ---------- cheminements en cas de panne (données : trajets.json, stockées sur l'iPad) ---------- */
+const CO=['#00a550','#8a2be2','#0097a7','#5d4037'];let tj=null,pan=null;
+const NM=(a,b)=>{const p=a[1]*D,q=b[1]*D,x=Math.sin((q-p)/2)**2+Math.cos(p)*Math.cos(q)*Math.sin((b[0]-a[0])*D/2)**2;return 6880.13*Math.asin(Math.sqrt(x))};
+// projection locale sur le segment a-b : écart latéral, fraction parcourue
+function onSeg(p,a,b){const k=Math.cos(p[1]*D)*60,bx=(b[0]-a[0])*k,by=(b[1]-a[1])*60,px=(p[0]-a[0])*k,py=(p[1]-a[1])*60,L=bx*bx+by*by,t=Math.max(0,Math.min(1,(px*bx+py*by)/L));
+  return {x:Math.hypot(px-t*bx,py-t*by),t,brg:(Math.atan2(bx,by)/D+360)%360}}
+const isApt=n=>/^[A-Z]{4}$/.test(n)&&!!TER[cur.region]?.split(' ').includes(n);
+const dA=(a,b)=>Math.abs((a-b+540)%360-180);
+// plus court chemin orienté depuis un nœud vers chaque terrain, sans traverser un autre terrain ni repasser par le segment de panne
+// deux filtres : arrivé à un nœud relié à un terrain par une flèche noire, on n'en repart que par une flèche noire (sauf T.keep) ; pas de rebroussement > 155°
+function paths(T,G,from,ban){const ds={[from]:0},pv={},br=(a,b)=>onSeg(T.nodes[a],T.nodes[a],T.nodes[b]).brg,safe=u=>G.some(g=>g[0]===u&&g[2]===0&&isApt(g[1])),Q=new Set([from]),out=[];
+  while(Q.size){let u=null;for(const q of Q)if(u===null||ds[q]<ds[u])u=q;Q.delete(u);
+    if(isApt(u)){const n=[u];while(n[0]!==from)n.unshift(pv[n[0]][0]);out.push({apt:u,n,d:ds[u]});continue}
+    for(const [a,b,h] of G){if(a!==u||(a===ban[0]&&b===ban[1])||(a===ban[1]&&b===ban[0]))continue;const w=pv[u]?pv[u][0]:ban.find(x=>x!==from);if(dA(br(w,u),br(a,b))>155)continue;if(h!==0&&safe(u)&&!(T.keep||[]).some(z=>z[0]===a&&z[1]===b))continue;const d=ds[u]+NM(T.nodes[a],T.nodes[b]);if(ds[b]===undefined||d<ds[b]){ds[b]=d;pv[b]=[a,h];Q.add(b)}}}
+  return out}
+function locate(T,p){let b=null;for(const [f,t,o] of T.sec){const s=onSeg([p.lo,p.la],T.nodes[f],T.nodes[t]),da=Number.isFinite(p.trk)?dA(p.trk,s.brg):0,c=s.x+da/12;if(!b||c<b.c)b={...s,c,f,t,o,da}}return b}
+function panne(k){
+  const T=tj?.maps?.[cur.id],p=P(),fail=t=>{pan={k,err:t};panShow();draw()};if(!T)return;
+  if(!p)return fail('Pas de position GPS.');if(!sim&&age()>=30)return fail('Position GPS figée : aucun tracé.');if(p.acc>5556)return fail('Précision GPS insuffisante : aucun tracé.');
+  const s=locate(T,p);if(s.x>25)return fail('À '+Math.round(s.x)+' NM de la route publiée la plus proche : aucun tracé.');
+  if(s.da>90)return fail('Route suivie opposée au sens de cette carte. Vérifiez Aller / Retour.');
+  const G=T[k],e=(a,b)=>G.find(g=>g[0]===a&&g[1]===b),me=[p.lo,p.la],op=[];
+  for(const [to,fr] of [[s.t,s.f],[s.f,s.t]]){const g=e(fr,to);if(!g)continue;const d0=NM(me,T.nodes[to]);
+    for(const q of isApt(to)?[{apt:to,n:[to],d:0}]:paths(T,G,to,[s.f,s.t]))op.push({apt:q.apt,back:to===s.f,d:d0+q.d,
+      legs:q.n.map((n,i)=>({to:n,h:i?e(q.n[i-1],n)[2]:g[2],a:i?T.nodes[q.n[i-1]]:me,b:T.nodes[n]}))})}
+  if(!op.length)return fail('Aucun cheminement publié pour ce tronçon.');
+  op.sort((a,b)=>a.d-b.d);const uq=[];for(const o of op)if(!uq.some(u=>u.apt===o.apt&&u.back===o.back))uq.push(o);
+  // l'issue la plus proche, puis la plus proche qui part réellement ailleurs
+  const A=uq[0],sh=o=>{let n=0;while(n<o.legs.length&&n<A.legs.length&&o.legs[n].to===A.legs[n].to)n++;return n},B=uq.find(o=>o.back!==A.back)||uq.slice(1).sort((x,y)=>sh(x)-sh(y)||x.d-y.d)[0];
+  const L=[A,...(B?[B]:[]),...uq.filter(o=>o!==A&&o!==B)].slice(0,4);L.forEach((o,i)=>{o.c=CO[i];o.on=i<2});
+  const w=[];if(s.x>5)w.push('À '+Math.round(s.x)+' NM de la route : les MTCA sont établies à 5 NM.');
+  if(s.o.hatch&&L.some(o=>o.back))w.push('Demi-tour interdit côté '+s.o.hatch+'.');if(s.o.a350&&type==='B787')w.push('Routing réservé à l’A350 sur cette carte.');
+  let dp='';for(const n of T.dp[k])if(n===s.f||n===s.t){const x=NM(me,T.nodes[n]);dp=(n===s.t?'Avant ':'Après ')+n.trim()+' ('+Math.round(x)+' NM)';if(x<5)w.push('Point de décision à moins de 5 NM : vérifiez le côté.')}
+  pan={k,s,op:L,w,dp,at:Date.now(),me,map:cur.id};panShow();draw()}
+// étape en cours et distance restante selon la position réelle
+function prog(o,p){let b=null;o.legs.forEach((g,i)=>{const s=onSeg([p.lo,p.la],g.a,g.b);if(!b||s.x<b.x-.01)b={i,x:s.x}});let d=NM([p.lo,p.la],o.legs[b.i].b);for(let i=b.i+1;i<o.legs.length;i++)d+=NM(o.legs[i].a,o.legs[i].b);return {...b,d}}
+const mt=(h,k)=>k==='O2'?h>0?'MTCA '+(h*100).toLocaleString('fr-FR')+' ft':h===0?'MTCA ≤ 10 000 ft':'':h===0?'MTCA ≤ 10 000 ft':'';
+function panShow(){const has=!!(cur&&tj?.maps?.[cur.id]);$('pn').hidden=!has||!!pan;$('pp').hidden=!pan;if(!pan)return;const p=P(),z=new Date(pan.at||0),h2=n=>String(n).padStart(2,'0');
+  const h=document.createElement('b');h.textContent='Panne '+(pan.k==='O2'?'O2':'N-1')+(pan.err?'':' · figée à '+h2(z.getUTCHours())+h2(z.getUTCMinutes())+'Z');h.style.color=pan.k==='O2'?'#6db8ff':'#ff8a80';
+  const i=document.createElement('div');i.textContent=pan.err||(pan.s.f.trim()+' → '+pan.s.t.trim()+(pan.dp?' · '+pan.dp:''));$('ph').replaceChildren(h,i);$('pw').textContent=pan.err?'':pan.w.join(' ');
+  $('pl').replaceChildren(...(pan.op||[]).map(o=>{const b=btn('',o.on,()=>{o.on=!o.on;panShow();draw()});b.style.setProperty('--c',o.c);const g=p?prog(o,p):null,t=document.createElement('b'),n=document.createElement('span'),v=document.createElement('span');
+    t.textContent=o.apt+(g?' · '+Math.round(g.d)+' NM':'');const l=[];o.legs.forEach((q,j)=>{l.push(q.to.trim()+(pan.k==='O2'&&q.h>0?' ('+q.h+')':''))});v.textContent=(o.back?'Demi-tour : ':'')+l.join(' → ');
+    n.className='now';if(g&&o.on)n.textContent=g.x>5?'À '+Math.round(g.x)+' NM du tracé':['Vers '+o.legs[g.i].to.trim(),mt(o.legs[g.i].h,pan.k)].filter(Boolean).join(' · ');b.append(t,n,v);return b}));
+  $('pr').textContent=pan.err?'Réessayer':'Refiger ici'}
+function panDraw(S){if(!pan?.op||pan.map!==cur.id)return;const T=tj.maps[cur.id],f=cur.frames[0],q=c=>S(toPx(f,c[0],c[1]));cx.save();clip(f);
+  cx.fillStyle=night?'rgba(0,0,0,.35)':'rgba(255,255,255,.5)';cx.fillRect(0,0,W,H);cx.lineCap=cx.lineJoin='round';
+  const on=pan.op.filter(o=>o.on).reverse(),n=on.length;
+  on.forEach((o,k)=>{const pt=[q(o.legs[0].a),...o.legs.map(g=>q(g.b))],w=n>1?(k===n-1?7:15):8;
+    for(const [c,l] of [['#fff',w+5],[o.c,w]]){cx.strokeStyle=c;cx.lineWidth=l;cx.beginPath();pt.forEach((a,i)=>i?cx.lineTo(...a):cx.moveTo(...a));cx.stroke()}});
+  for(const o of on){const pt=[q(o.legs[0].a),...o.legs.map(g=>q(g.b))];o.legs.forEach((g,i)=>{const a=pt[i],b=pt[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<26)return;const an=Math.atan2(b[1]-a[1],b[0]-a[0]);
+      cx.save();cx.translate(b[0]-(b[0]-a[0])/L*12,b[1]-(b[1]-a[1])/L*12);cx.rotate(an);cx.beginPath();cx.moveTo(12,0);cx.lineTo(-8,11);cx.lineTo(-8,-11);cx.closePath();cx.fillStyle=o.c;cx.strokeStyle='#fff';cx.lineWidth=3;cx.stroke();cx.fill();cx.restore();
+      if(pan.k==='O2'&&g.h>0&&L>44){cx.font='700 15px -apple-system,system-ui,sans-serif';const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2,w=36;cx.fillStyle='#0070c0';cx.strokeStyle='#fff';cx.lineWidth=2;cx.beginPath();cx.rect(x-w/2,y-11,w,22);cx.fill();cx.stroke();cx.fillStyle='#fff';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(g.h,x,y+1);cx.textAlign='start'}});
+    const e=pt[pt.length-1];cx.beginPath();cx.arc(e[0],e[1],15,0,7);cx.strokeStyle='#fff';cx.lineWidth=8;cx.stroke();cx.strokeStyle=o.c;cx.lineWidth=5;cx.stroke()}
+  const m=q(pan.me);cx.beginPath();cx.arc(m[0],m[1],6,0,7);cx.fillStyle='#000';cx.strokeStyle='#fff';cx.lineWidth=2.5;cx.fill();cx.stroke();cx.restore()}
+$('po').onclick=()=>panne('O2');$('p1').onclick=()=>panne('N1');$('pr').onclick=()=>panne(pan.k);$('px').onclick=()=>{pan=null;panShow();draw()};
 
 /* ---------- météo : relais GitHub, dernier relevé conservé hors ligne ---------- */
 const WXU='https://raw.githubusercontent.com/rbubu77/aides-decision/meteo/meteo.json';
@@ -260,18 +329,20 @@ function wxShow(){if(!$('wxd').open)return;const m=wx?.metar?.[wxCode],f=wx?.taf
 function wxOpen(c){wxCode=c||TER[cur.region].split(' ')[0];if(!$('wxd').open)$('wxd').showModal();wxShow();wxLoad()}
 $('wx').onclick=()=>wxOpen();$('wxc').onclick=()=>$('wxd').close();
 // terrain touché : symbole le plus proche du doigt
-function aptAt(p){let b=null,d=30;for(const f of cur.frames)for(const [n,lo,la] of f.apt){const q=toPx(f,lo,la);if(!inside(f,q))continue;const e=dc2(q,p);if(e<d){d=e;b=n}}return b&&(b==='ZUUU'?'ZUTF':b.slice(0,4))}
+const ZN={"7":[["TNCA",2418,768],["SKBQ",1333,967],["SKCG",1170,1164],["TNCC",2838,869],["SVMI",3222,1046],["SKRG",1195,2020],["SKCL",998,2513],["SKBO",1869,2365]],"8":[["TNCA",2438,778],["SKBQ",1392,1056],["SKCG",1244,1263],["TNCC",2898,879],["SVMI",3242,1076],["SKRG",1224,2050],["SKCL",1057,2572],["SKBO",1870,2466]],"9":[["SPJC",1359,2582],["SEGU",628,788],["SPCL",2391,1509],["SPRU",840,1577],["SPQT",2364,788],["SPSO",1742,2776],["SPHI",683,1282]],"10":[["SPJC",1357,2644],["SEGU",549,788],["SPSO",1831,2776],["SPQT",2275,788],["SPCL",2327,1450],["SPRU",880,1597],["SPHI",683,1282]],"11":[["SPJC",1359,2582],["SEGU",628,788],["SPCL",2391,1509],["SPRU",840,1577],["SPQT",2364,788],["SPSO",1742,2776],["SPHI",683,1282]],"12":[["SPJC",1357,2631],["SEGU",628,788],["SPCL",2391,1509],["SPRU",840,1577],["SPQT",2302,788],["SPSO",1742,2776],["SPHI",683,1282]],"13":[["SCIE",503,3997],["SAEZ",2666,3809],["SLVR",2245,854],["SCFA",568,1772],["SARE",2465,2431],["SAAR",2289,3547],["SACO",1876,3338],["SAME",1309,3497],["SCEL",468,3625]],"14":[["SAEZ",2662,3808],["SCIE",503,3997],["SLVR",2244,855],["SCFA",567,1842],["SARE",2487,2436],["SAAR",2288,3548],["SACO",1875,3339],["SCEL",453,3634],["SAME",1232,3561]],"15":[["SCIE",503,3997],["SAEZ",2666,3809],["SAME",1285,3524],["SLVR",2246,852],["SCFA",570,1777],["SARE",2300,2482],["SAAR",2267,3546],["SACO",1878,3336],["SCEL",463,3580]],"16":[["SAEZ",2666,3808],["SLVR",2246,852],["SCFA",560,1774],["SARE",2488,2430],["SAAR",2290,3546],["SACO",1878,3336],["SCEL",479,3651],["SAME",1176,3570],["SCIE",503,3997]],"17":[["VIDP",3970,2727],["OPKC",2448,2786],["VAAH",2586,2786],["VABB",2719,2786],["UTAV",1811,788],["UTDD",2462,783],["UBBB",113,829],["UTAK",162,830],["UTAA",664,1017],["OPIS",3532,1843],["VIAR",3722,2183],["OIMM",643,1400],["OAKB",2861,1598],["VIDP",3510,2737]],"18":[["VIDP",3970,2727],["OPKC",2487,2795],["VAAH",2625,2795],["VABB",2758,2795],["UTAV",1811,788],["UTDD",2462,783],["UBBB",113,828],["UTAK",162,829],["VIDP",3510,2737],["UTAA",667,1005],["OPIS",3532,1843],["VIAR",3722,2154],["OIMM",673,1420],["OAKB",2907,1637]],"19":[["UCFM",365,1302],["UACC",675,837],["UAKK",713,778],["UAAA",732,1548],["ZWWW",1510,1538],["ZLDH",1923,1833],["ZLLL",2701,2227],["ZLXN",2445,2227],["ZBHH",3537,1529],["ZBYN",3724,1873],["ZLXY",3429,2365],["ZUCK",3262,2729],["ZUTF",2701,2660],["UATT",677,896]],"21":[["UAKK",713,778],["UACC",676,838],["UCFM",309,1420],["UAAA",732,1548],["ZWWW",1736,1125],["ZLDH",1923,1833],["ZLLL",2691,2257],["ZLXN",2445,2257],["ZBHH",3596,1518],["ZBYN",3724,1902],["ZLXY",3409,2394],["ZUCK",3262,2709],["ZUTF",2710,2660],["UATT",677,896]],"20":[["UAKK",383,325],["UACC",316,374],["ZLXY",2266,3732],["ZBYN",2844,2834],["ZLLL",1335,3302],["ZLXN",974,3182],["UAAA",227,1550],["ZWWW",1623,1448],["ZLDH",2294,1945],["ZLDH",232,2317],["ZBHH",2574,2291],["UATT",322,417]],"22":[["ZBYN",2844,2834],["UAKK",375,315],["UACC",308,374],["UAAA",211,1473],["ZWWW",1730,984],["ZLDH",2364,1939],["ZLXY",2181,3664],["ZLLL",1319,3268],["ZLXN",1009,3219],["ZLDH",232,2300],["ZBHH",2574,2291],["UATT",312,423]],"23":[["UZTT",250,1607],["UACC",871,827],["UAKK",911,788],["UAAA",840,1066],["ZWSH",761,1794],["ZLDH",2494,1459],["ZLLL",3291,1765],["ZLXN",2947,1873],["ZBHH",3832,1381],["ZBYN",3927,1745],["ZLXY",3842,2326],["ZUCK",3714,2739],["ZUTF",3075,2719],["ZWWW",1628,1076],["UCFM",545,1125]],"25":[["ZLLL",3262,1774],["ZLXN",2937,1883],["ZBHH",3832,1381],["ZBYN",3911,1745],["ZLXY",3892,2257],["ZUCK",3714,2739],["ZUTF",3075,2719],["UZTT",250,1617],["UAAA",830,1036],["ZWSH",742,1794],["ZLDH",2376,1469],["ZWWW",1618,1076],["UACC",950,837],["UAKK",979,778],["UCFM",535,1125]],"24":[["UAKK",700,314],["UACC",652,360],["ZLLL",1306,2370],["ZLXN",973,2392],["ZWWW",1795,679],["UAAA",710,697],["UCFM",291,834],["ZWSH",425,1558],["ZLDH",2675,1250],["ZUCK",2136,3851],["ZUTF",1301,3735],["UZTT",84,890],["ZLXY",2552,3090]],"26":[["UAKK",700,314],["UACC",652,360],["ZLLL",1283,2359],["ZLXN",961,2398],["ZWWW",1726,745],["UAAA",683,764],["UCFM",272,872],["ZWSH",563,1649],["ZLDH",2551,1290],["ZUCK",2121,3855],["ZUTF",1301,3735],["UZTT",82,924],["ZLXY",2582,3096]],"27":[["UZTT",250,1607],["UACC",871,827],["UAKK",911,788],["UAAA",840,1066],["ZWSH",761,1794],["ZLDH",2494,1459],["ZLLL",3291,1765],["ZLXN",3013,1842],["ZBHH",3832,1381],["ZBYN",3927,1745],["ZLXY",3842,2326],["ZUCK",3714,2739],["ZUTF",3075,2719],["ZWWW",1628,1076],["UCFM",545,1125]],"29":[["ZLLL",3262,1774],["ZLXN",2989,1816],["ZBHH",3832,1381],["ZBYN",3911,1745],["ZLXY",3892,2257],["ZUCK",3714,2739],["ZUTF",3075,2719],["UZTT",250,1617],["UAAA",830,1046],["ZWSH",742,1794],["ZLDH",2376,1469],["ZWWW",1618,1076],["UACC",950,837],["UAKK",979,778],["UCFM",535,1125]],"28":[["UAKK",700,314],["UACC",652,360],["ZLLL",1306,2370],["ZLXN",973,2392],["ZWWW",1795,679],["UAAA",710,697],["UCFM",291,834],["ZWSH",472,1614],["ZLDH",2675,1250],["ZUCK",2136,3851],["ZUTF",1301,3735],["UZTT",84,890],["ZLXY",2552,3090]],"30":[["UAKK",700,314],["UACC",652,360],["ZLLL",1283,2359],["ZLXN",961,2398],["ZWWW",1726,745],["UAAA",683,764],["UCFM",272,872],["ZWSH",563,1649],["ZLDH",2551,1290],["ZUCK",2121,3855],["ZUTF",1301,3735],["UZTT",82,924],["ZLXY",2582,3096]],"31":[["UTAK",2452,893],["UBBB",1726,869],["UDYZ",1460,869],["OMDB",2218,2562],["OMDW",2221,2744],["UTAA",2991,1253],["OPKC",3902,2749],["OIMM",3124,1430],["OIFM",1825,1932],["OIIE",1802,1677],["UTAK",2452,893]],"32":[["UTAK",2452,893],["OMDB",2218,2562],["OMDW",2221,2744],["OPKC",3902,2749],["OMDB",2218,2562],["OMDW",2221,2744],["UTAA",2991,1253],["OIMM",3124,1430],["OIFM",1825,1932],["OIIE",1771,1715],["UBBB",1726,869],["UDYZ",1460,869]],"33":[["OPKC",2087,2795],["VAAH",2225,2795],["VABB",2358,2795],["VIAR",2782,2795],["VIDP",2897,2795],["UZTT",1315,776],["OIMM",119,1483],["UTDD",1579,1558],["OPIS",2710,2621],["OAKB",1549,2355],["UTAV",572,1115],["UTAA",194,1474],["UTAK",260,1396],["UZSS",1392,918]],"34":[["OPKC",2093,2786],["VAAH",2232,2786],["VABB",2365,2786],["VIAR",2782,2795],["VIDP",2897,2795],["UZTT",1366,778],["UTAA",194,1474],["UTAK",260,1396],["OIMM",133,1483],["UTDD",1539,1588],["OPIS",2710,2621],["UTAV",572,1115],["OAKB",1549,2355],["UZSS",1421,938]],"35":[["OPKC",2087,2796],["VAAH",2225,2796],["VABB",2358,2796],["VIAR",2772,2795],["VIDP",2887,2795],["UZTT",1309,788],["OIMM",119,1483],["UTAA",194,1474],["UTAK",260,1397],["UZSS",1392,928],["UTDD",1588,1558],["OPIS",2710,2621],["OAKB",1549,2355],["UTAV",469,1115]],"36":[["OPKC",2087,2796],["VAAH",2225,2796],["VABB",2358,2796],["VIAR",2766,2795],["VIDP",2882,2795],["UZTT",1315,776],["OIMM",119,1483],["UTAA",194,1474],["UTAK",260,1397],["UZSS",1392,918],["UTDD",1588,1558],["OPIS",2710,2621],["OAKB",1549,2355],["UTAV",572,1115]]};
+function aptAt(p){const X=(p.x-V.x)/V.s,Y=(p.y-V.y)/V.s,m=10/V.s;for(const [c,x,y] of ZN[cur.id]||[])if(Math.abs(X-x)<75+m&&Y>y-62-m&&Y<y+28+m)return c;
+  let b=null,d=34;for(const f of cur.frames)for(const [n,lo,la] of f.apt){const q=toPx(f,lo,la);if(!inside(f,q))continue;const e=dc2(q,p);if(e<d){d=e;b=n}}return b&&(b==='ZUUU'?'ZUTF':b.slice(0,4))}
 const dc2=(q,p)=>Math.hypot(q[0]*V.s+V.x-p.x,q[1]*V.s+V.y-p.y);
 
 /* ---------- gestes ---------- */
-const pts=new Map();let tap=0,tx=0,ty=0,moved=0;
+const pts=new Map();let tap=0,tx=0,ty=0,moved=0,dn={x:0,y:0};
 const xy=e=>{const r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}};
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,xy(e));if(pts.size===1)moved=0});
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,xy(e));if(pts.size===1){moved=0;dn=xy(e)}else moved=99});
 cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)||!cur)return;const o=[...pts.values()],n=xy(e),a=pts.get(e.pointerId);
-  if(o.length===1){const dx=n.x-a.x,dy=n.y-a.y;moved+=Math.hypot(dx,dy);if(moved>8){V.x+=dx;V.y+=dy;clamp();setFollow(false);draw()}pts.set(e.pointerId,n)}
+  if(o.length===1){const dx=n.x-a.x,dy=n.y-a.y;moved=Math.max(moved,Math.hypot(n.x-dn.x,n.y-dn.y));if(moved>12){V.x+=dx;V.y+=dy;clamp();setFollow(false);draw()}pts.set(e.pointerId,n)}
   else if(o.length===2){moved=99;const b=o[0]===a?o[1]:o[0],d0=Math.hypot(a.x-b.x,a.y-b.y),d1=Math.hypot(n.x-b.x,n.y-b.y),m0={x:(a.x+b.x)/2,y:(a.y+b.y)/2},m1={x:(n.x+b.x)/2,y:(n.y+b.y)/2};
     pts.set(e.pointerId,n);if(!follow){V.x+=m1.x-m0.x;V.y+=m1.y-m0.y}zoomAt(d1/Math.max(d0,1),follow?W/2:m1.x,follow?H/2:m1.y);if(follow)center()}});
-const up=e=>{if(!pts.delete(e.pointerId)||e.type!=='pointerup'||pts.size||moved>8)return;const p=xy(e),t=Date.now();
+const up=e=>{if(!pts.delete(e.pointerId)||e.type!=='pointerup'||pts.size||moved>12)return;const p=xy(e),t=Date.now();
   if(t-tap<320&&Math.hypot(p.x-tx,p.y-ty)<40){zoomAt(V.s>fitS()*3.9?.001:2,p.x,p.y);if(follow)center();tap=0}else{tap=t;tx=p.x;ty=p.y;const m=cur;setTimeout(()=>{if(tap===t&&cur&&cur===m&&!pts.size){const c=aptAt(p);if(c)wxOpen(c)}},340)}};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('wheel',e=>{e.preventDefault();if(cur){const p=xy(e);zoomAt(Math.exp(-e.deltaY*.002),p.x,p.y);if(follow)center()}},{passive:false});
@@ -281,12 +352,13 @@ for(const n of ['gesturestart','gesturechange'])document.addEventListener(n,e=>e
 const btn=(t,on,f)=>{const b=document.createElement('button');b.textContent=t;if(on!==null)b.setAttribute('aria-pressed',on);b.onclick=f;return b};
 function home(){
   const has=!!meta;$('types').hidden=$('list').hidden=$('foot').hidden=!has;$('import').hidden=has;if(!has)return;
-  $('sub').textContent='Panne O2 / N-1 · édition du '+meta.edition;
+  $('sub').textContent='Panne O2 / N-1 · édition du '+meta.edition+(tj?' · trajets du '+tj.version:'');
   $('types').replaceChildren(...['A350','B777','B787'].map(t=>btn(t.replace('B',''),t===type,()=>{type=t;LS.set('type',t);home()})));
   const g=new Map();for(const m of meta.maps)if(m.types.includes(type)){const k=m.region+'|'+m.vue;if(!g.has(k))g.set(k,[]);g.get(k).push(m)}
   $('list').replaceChildren(...[...g.values()].map(ms=>{const r=document.createElement('div');r.className='row';const l=document.createElement('div'),b=document.createElement('b'),s=document.createElement('small');
     b.textContent=ms[0].region+(ms[0].vue==='Vue unique'?'':' · '+ms[0].vue.toLowerCase());s.textContent='Carte du '+ms[0].date;l.append(b,s);
-    const w=ms[0].warn[type];if(w){const x=document.createElement('small');x.className='w';x.textContent=w;l.append(x)}
+    const w=ms[0].warn[type];if(tj&&ms.some(m=>tj.maps[m.id])){const x=document.createElement('small');x.textContent='Trajets de panne disponibles';l.append(x)}
+    if(w){const x=document.createElement('small');x.className='w';x.textContent=w;l.append(x)}
     if(fix&&age()<60&&hits(ms[0],fix.lo,fix.la).length){const x=document.createElement('small');x.className='here';x.textContent='Position actuelle dans le cadre';l.append(x)}
     r.append(l,...ms.map(m=>btn(m.sens,null,()=>open(m))));return r}));
 }
@@ -298,13 +370,13 @@ async function open(m){
   $('sens').replaceChildren(...['Aller','Retour'].map(s=>btn(s,s===m.sens,()=>{const x=sib.find(x=>x.sens===s&&x.vue===m.vue);if(x&&x!==cur)open(x)})));
   const vs=[...new Set(sib.map(x=>x.vue))];$('vues').hidden=vs.length<2;
   $('vues').replaceChildren(...vs.map(v=>btn(v,v===m.vue,()=>{const x=sib.find(x=>x.vue===v&&x.sens===m.sens);if(x&&x!==cur)open(x)})));
-  size();if(!same)fit();startGps();wake();stat();draw();
+  pan=null;panShow();size();if(!same)fit();startGps();wake();stat();draw();
   try{const buf=await dbGet('p'+m.id);if(!buf)throw Error('Carte absente : réimportez cartes.pack.');const b=await createImageBitmap(new Blob([buf],{type:'image/webp'}));
     if(id!==loadId){b.close?.();return}bmp=b;$('load').hidden=true;if(follow)center();draw()}
   catch(e){if(id===loadId)$('load').textContent='Carte illisible. '+(e.message||'')}
 }
 function setFollow(v){follow=v;$('follow').setAttribute('aria-pressed',v)}
-$('back').onclick=()=>{loadId++;$('view').hidden=true;$('home').hidden=false;bmp?.close?.();bmp=null;cur=null;sim=null;setFollow(false);lock?.release?.();home()};
+$('back').onclick=()=>{loadId++;$('view').hidden=true;$('home').hidden=false;bmp?.close?.();bmp=null;cur=null;sim=null;pan=null;setFollow(false);lock?.release?.();home()};
 $('fit').onclick=()=>{setFollow(false);fit();draw()};
 $('follow').onclick=()=>{setFollow(!follow);if(follow){const p=P();if(p&&hits(cur,p.lo,p.la).length&&V.s<fitS()*2)V.s=fitS()*2.5;center()}draw()};
 $('night').onclick=()=>{night=!night;LS.set('night',night?'1':'0');$('night').setAttribute('aria-pressed',night);draw()};$('night').setAttribute('aria-pressed',night);
@@ -319,10 +391,10 @@ $('simoff').onclick=()=>{sim=null;$('dlg').close();upd()};
 $('pick').onclick=$('replace').onclick=()=>$('file').click();
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;$('msg').textContent='';$('pick').textContent=$('replace').textContent='Enregistrement…';
   try{await savePack(await f.arrayBuffer())}catch(x){$('msg').textContent=x.message||'Import impossible.'}
-  $('pick').textContent='Choisir cartes.pack';$('replace').textContent='Remplacer les cartes';home()};
+  $('pick').textContent='Choisir cartes.pack';$('replace').textContent='Importer un fichier (cartes ou trajets)';home()};
 (async()=>{
   if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>$('offl').textContent='Prête hors ligne').catch(()=>{});
-  try{meta=await dbGet('meta')||null}catch{$('msg').textContent='Stockage local inaccessible (navigation privée ?).'}
+  try{meta=await dbGet('meta')||null;tj=await dbGet('traj')||null;if(tj&&tj.source!==meta?.source)tj=null}catch{$('msg').textContent='Stockage local inaccessible (navigation privée ?).'}
   if(!meta)try{const r=await fetch('cartes.pack');if(r.ok){$('sub').textContent='Chargement des cartes…';await savePack(await r.arrayBuffer())}}catch{}
   home();
 })();
