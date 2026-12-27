@@ -333,7 +333,7 @@ function locate(T,p){let b=null;for(const [f,t,o] of T.sec){const s=onSeg([p.lo,
 const inP=(q,z)=>{let c=false;for(let i=0,j=z.length-1;i<z.length;j=i++){const a=z[i],b=z[j];if((a[1]>q[1])!==(b[1]>q[1])&&q[0]<(b[0]-a[0])*(q[1]-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
 const dP=(q,z)=>inP(q,z)?0:Math.min(...z.map((a,i)=>onSeg(q,a,z[(i+1)%z.length]).x));
 const zAlt=(z,q)=>{for(const [lo,la,rd,h] of z.arc||[])if(NM(q,[lo,la])<rd)return h;return z.alt};
-function zoneAt(T,k,q,s,G){let b=null;for(const z of T.zones||[]){if(!z.k.includes(k))continue;const d=dP(q,z.poly);if(d===0)return z;if(d<=Math.max(30,s.o.z||0)&&s.x<=25&&(s.o.z||!G.some(g=>(g[0]===s.f&&g[1]===s.t)||(g[0]===s.t&&g[1]===s.f)))&&(!b||d<b.d))b={d,z}}return b&&b.z}
+function zoneAt(T,k,q,s,G){if(s.o.nz===k&&s.x<=(T.w||5))return null;let b=null;for(const z of T.zones||[]){if(!z.k.includes(k))continue;const d=dP(q,z.poly);if(d===0)return z;if(d<=Math.max(30,s.o.z||0)&&s.x<=25&&(s.o.z||!G.some(g=>(g[0]===s.f&&g[1]===s.t)||(g[0]===s.t&&g[1]===s.f)))&&(!b||d<b.d))b={d,z}}return b&&b.z}
 function solve(k,at){
   const T=tj?.maps?.[cur.id],p=at||P(),fail=(t,c)=>({k,err:t,code:c});if(!T)return fail('Pas de trajets pour cette carte.');
   if(!p)return fail('Pas de position.','pos');if(!at&&!sim&&age()>=lim())return fail('Position périmée ('+agoS(fix)+').','pos');if(p.acc>5556)return fail('Position trop imprécise.','pos');
@@ -572,7 +572,7 @@ $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
 (async()=>{
   if('serviceWorker' in navigator&&window.isSecureContext){const had=!!navigator.serviceWorker.controller;let due=false;
     // nouvelle version : rechargement seulement depuis l'accueil, jamais carte ouverte
-    const go=()=>{if(due&&$('view').hidden)location.reload()};navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had){due=true;go()}});$('back').addEventListener('click',go);navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).then(()=>$('offl').textContent='Prête hors ligne · v11').catch(()=>{})}
+    const go=()=>{if(due&&$('view').hidden)location.reload()};navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had){due=true;go()}});$('back').addEventListener('click',go);navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).then(()=>$('offl').textContent='Prête hors ligne · v12').catch(()=>{})}
   try{meta=await dbGet('meta')||null;tj=await dbGet('traj')||null;if(tj&&tj.source!==meta?.source)tj=null}catch{$('msg').textContent='Stockage local inaccessible (navigation privée ?).'}
   if(!meta)try{const r=await fetch('cartes.pack');if(r.ok){$('sub').textContent='Chargement des cartes…';await savePack(await r.arrayBuffer())}}catch{}
   home();
